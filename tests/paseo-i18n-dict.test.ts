@@ -61,6 +61,7 @@ it("translates English labels for subagents, composer controls and Git actions",
     },
     settings: {
       host: { agentProfiles: { systemPromptLabel: "系统提示词" } },
+      providers: { models: { resetShownLabel: "在选择器中显示全部模型" } },
     },
   });
 });
@@ -68,14 +69,16 @@ it("translates English labels for subagents, composer controls and Git actions",
 const appContents = "/Applications/Paseo.app/Contents";
 const appInfo = join(appContents, "Info.plist");
 const bundleDirectory = join(appContents, "Resources/app-dist/_expo/static/js/web");
-const hostSeries = existsSync(appInfo)
-  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18)\.\d+<\/string>/)?.[1]
+const hostVersionMatch = existsSync(appInfo)
+  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18)\.(\d+)<\/string>/)
   : undefined;
+const hostSeries = hostVersionMatch?.[1];
+const is0182OrLater = hostSeries === "18" && Number(hostVersionMatch?.[2]) >= 2;
 const bundleFiles = hostSeries && existsSync(bundleDirectory)
   ? readdirSync(bundleDirectory).filter((file) => /^index-.*\.js$/.test(file))
   : [];
 
-// Only allow missing keys when they were added or removed between these series.
+// Only allow missing keys when they were added or removed in a known release.
 const addedIn018 = new Set([
   "workspace.git.actions.unavailable.pushUpstreamGone",
   "desktop.updates.status.downloadingProgress",
@@ -89,6 +92,13 @@ const removedIn018 = new Set([
   "onboarding.setup.steps.phone.tailscale.hint",
   "settings.host.pairDevices.rowHint",
 ]);
+const addedIn0182 = [
+  "settings.providers.models.shownInfo",
+  "settings.providers.models.allShown",
+  "settings.providers.models.resetShownLabel",
+  "settings.providers.models.shownReset",
+  "settings.providers.models.failedToSaveShown",
+];
 
 type MetroExports = Record<string, unknown>;
 type LocaleFactory = (
@@ -157,7 +167,9 @@ function englishWords(text: string): string[] {
 
 it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x and 0.18.x keys and interpolation tokens", () => {
   const host = loadHostDictionary();
-  const allowedMissing = hostSeries === "17" ? addedIn018 : removedIn018;
+  const allowedMissing = new Set(hostSeries === "17" ? addedIn018 : removedIn018);
+  if (is0182OrLater) allowedMissing.add("workspace.tabs.toasts.filePathCopiedLabel");
+  else for (const path of addedIn0182) allowedMissing.add(path);
   for (const [path, translation] of entries(paseoZhOverrides)) {
     const original = lookup(host, path);
     if (original === undefined && allowedMissing.has(path)) continue;

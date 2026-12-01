@@ -1,6 +1,8 @@
 import {
   translateFactsLine,
   translatePhrase,
+  translateToolGroupSummary,
+  translateToolLabel,
   ULTRAFAST_LABEL,
   type TranslationContext,
 } from "../shared/translations";
@@ -72,13 +74,18 @@ const CONTROLS = [
 const FOLDED_THINKING = '[data-testid="combined-model-selector-thinking-label"]';
 const SUBAGENT_FACTS_PREFIX = "subagents-track-row-facts-";
 const FACTS = `[data-testid^="${SUBAGENT_FACTS_PREFIX}"],[data-testid="agent-pane-subtitle"]`;
+const TOOL_BADGE = '[data-testid="tool-call-badge"]';
+const TOOL_GROUP = '[data-testid="tool-call-group"]';
+const TOOL_SHEET_CLOSE = '[data-testid="tool-call-sheet-close"]';
+const TOOL_GROUP_SUMMARY = '[data-testid="tool-call-group-sheet-summary"]';
+const TOOL_SURFACES = `${TOOL_BADGE},${TOOL_GROUP},${TOOL_SHEET_CLOSE},${TOOL_GROUP_SUMMARY}`;
 const MENUS = '[data-testid="combobox-desktop-container"],[role="dialog"],[aria-modal="true"]';
 const TOOLTIP = '[role="tooltip"]';
 const TOOLTIP_OWNER = "data-paseo-agent-controls-zh-tooltip";
 const SPEED_CONTROL = '[data-testid="agent-feature-service_tier"]';
 const SINGLE_BOLT_VIEW_BOX = `0 0 ${BOLT_SIZE} ${BOLT_SIZE}`;
 const DOUBLE_BOLT_VIEW_BOX = `${-BOLT_OFFSET} 0 ${BOLT_SIZE + BOLT_OFFSET} ${BOLT_SIZE}`;
-const SURFACES = `${CONTROLS},${FOLDED_THINKING},${FACTS},${MENUS},${TOOLTIP}`;
+const SURFACES = `${CONTROLS},${FOLDED_THINKING},${FACTS},${TOOL_SURFACES},${MENUS},${TOOLTIP}`;
 const PROVIDER_SIGNALS = '[data-testid^="workspace-tab-agent_"],[data-testid="combined-model-selector"],[data-testid="agent-controls-model"]';
 const EXCLUDED = 'input,textarea,[contenteditable="true"],pre,code,script,style,svg';
 const ATTRIBUTES = ["aria-label", "title", "placeholder"] as const;
@@ -148,6 +155,7 @@ export function install(
     });
   }
   function relevant(node: Node): boolean {
+    if (node instanceof Text && textChanges.has(node)) return true;
     const element = elementOf(node);
     return !!element && (!!element.closest(`${SURFACES},${PROVIDER_SIGNALS}`)
       || !!element.querySelector(SURFACES));
@@ -260,11 +268,11 @@ export function install(
     const agentId = tab?.getAttribute("data-testid")?.slice("workspace-tab-agent_".length);
     return agentId ? providerForAgent(agentId) : undefined;
   }
-  function translateFactsText(node: Text, provider?: string) {
+  function translateNodeWith(node: Text, translator: (value: string) => string) {
     const current = node.data;
     const previous = textChanges.get(node);
     const original = previous?.translated === current ? previous.original : current;
-    const translated = translateFactsLine(original, provider);
+    const translated = translator(original);
     if (translated === original) {
       if (current !== original) node.data = original;
       textChanges.delete(node);
@@ -272,6 +280,46 @@ export function install(
     }
     textChanges.set(node, { original, translated });
     if (current !== translated) node.data = translated;
+  }
+  function elementChildren(element: Element | null | undefined): Element[] {
+    if (!element) return [];
+    const result: Element[] = [];
+    for (const child of Array.from(element.childNodes)) {
+      if (child instanceof Element) result.push(child);
+    }
+    return result;
+  }
+  function translateDirectText(element: Element, translator: (value: string) => string) {
+    for (const child of Array.from(element.childNodes)) {
+      if (child instanceof Text) translateNodeWith(child, translator);
+    }
+  }
+  function toolBadgeLabelElements(badge: Element): Element[] {
+    // ExpandableBadge (mt) -> headerRow -> disclosureButton -> [iconBadge, labelRow (nt)].
+    // Never walk secondaryLabel or expanded detailWrapper.
+    const headerRow = elementChildren(badge)[0];
+    const disclosureButton = elementChildren(headerRow)[0];
+    const labelRow = elementChildren(disclosureButton)[1];
+    const labelChildren = elementChildren(labelRow);
+    const primary = labelChildren[0];
+    if (!primary) return [];
+    const targets = [primary];
+    const last = labelChildren.length >= 2 ? labelChildren[labelChildren.length - 1] : null;
+    const shimmerChildren = elementChildren(last);
+    // Web shimmer overlay (tt) wraps [shimmerLabel, secondaryOrSpacer];
+    // secondaryLabel (et) is a leaf Text node with no element children.
+    if (shimmerChildren.length >= 1) targets.push(shimmerChildren[0]);
+    return targets;
+  }
+  function toolSheetTitleElement(closeButton: Element): Element | null {
+    // SheetHeaderView -> headerRow -> [..., headerTitleGroup -> [titleText, ...], headerTrailing -> [..., closeButton]].
+    const headerRow = closeButton.parentElement?.parentElement;
+    const rowChildren = elementChildren(headerRow);
+    const titleGroup = rowChildren.length >= 2 ? rowChildren[rowChildren.length - 2] : null;
+    return elementChildren(titleGroup)[0] ?? null;
+  }
+  function translateFactsText(node: Text, provider?: string) {
+    translateNodeWith(node, (original) => translateFactsLine(original, provider));
   }
   function walkFacts(node: Node, provider?: string) {
     if (node instanceof Text) {
@@ -366,9 +414,28 @@ export function install(
       updateTooltips();
       const factsRoots = Array.from(document.querySelectorAll(FACTS));
       const factsSet = new Set(factsRoots);
+      const toolLabelTargets: Element[] = [];
+      for (const badge of Array.from(document.querySelectorAll(TOOL_BADGE))) {
+        toolLabelTargets.push(...toolBadgeLabelElements(badge));
+      }
+      for (const closeButton of Array.from(document.querySelectorAll(TOOL_SHEET_CLOSE))) {
+        const title = toolSheetTitleElement(closeButton);
+        if (title) toolLabelTargets.push(title);
+      }
+      const toolGroupTargets: Element[] = [];
+      for (const group of Array.from(document.querySelectorAll(TOOL_GROUP))) {
+        toolGroupTargets.push(...toolBadgeLabelElements(group));
+      }
+      for (const summary of Array.from(document.querySelectorAll(TOOL_GROUP_SUMMARY))) {
+        toolGroupTargets.push(summary);
+      }
+      const toolLabelSet = new Set(toolLabelTargets);
+      const toolGroupSet = new Set(toolGroupTargets);
       const roots = [
         ...Array.from(document.querySelectorAll(`${CONTROLS},${FOLDED_THINKING}`)),
         ...factsRoots,
+        ...toolLabelTargets,
+        ...toolGroupTargets,
         ...ownedMenus.keys(),
         ...ownedTooltips.keys(),
       ];
@@ -385,6 +452,14 @@ export function install(
       for (const root of roots) {
         if (factsSet.has(root)) {
           walkFacts(root, factsProviderOf(root));
+          continue;
+        }
+        if (toolLabelSet.has(root)) {
+          translateDirectText(root, translateToolLabel);
+          continue;
+        }
+        if (toolGroupSet.has(root)) {
+          translateDirectText(root, translateToolGroupSummary);
           continue;
         }
         const tooltipOwnership = ownedTooltips.get(root);

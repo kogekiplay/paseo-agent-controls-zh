@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { install, type TranslationController } from "../client/web";
-import { translateFactsLine, translatePhrase } from "../shared/translations";
+import {
+  translateFactsLine,
+  translatePhrase,
+  translateToolGroupSummary,
+  translateToolLabel,
+} from "../shared/translations";
 
 let controller: TranslationController | undefined;
 const settle = async () => { await new Promise((resolve) => setTimeout(resolve, 0)); };
@@ -131,6 +136,55 @@ describe("UI phrase dictionary", () => {
       .toBe("GPT-6.2 Sol · routing group · 140k / 950k tokens (15%)");
     expect(translateFactsLine("  Gemini 4 Neon · High · Full access\n"))
       .toBe("  Gemini 4 Neon · 高 · 完全访问\n");
+  });
+
+  it("translates tool-call action labels and Paseo tool group summaries without affecting phrases or custom MCP names", () => {
+    expect([
+      "Read", "Edit", "Write", "Search", "Fetch", "Shell",
+      "Worktree setup", "Task", "Plan", "Thinking", "Terminal",
+    ].map(translateToolLabel)).toEqual([
+      "读取", "编辑", "写入", "搜索", "获取", "执行",
+      "工作树初始化", "任务", "计划", "思考", "终端",
+    ]);
+    expect(translateToolLabel("  Read\n")).toBe("  读取\n");
+    // Must remain isolated from general control phrases.
+    expect(translatePhrase("Read")).toBe("Read");
+    expect(translatePhrase("Shell")).toBe("Shell");
+    expect(translatePhrase("Edit")).toBe("Edit");
+
+    // Paseo catalog labels & completed labels.
+    expect(translateToolLabel("Create agent")).toBe("创建智能体");
+    expect(translateToolLabel("Created agent")).toBe("已创建智能体");
+    expect(translateToolLabel("Send message")).toBe("发送消息");
+    expect(translateToolLabel("Sent message")).toBe("已发送消息");
+    expect(translateToolLabel("Check agent")).toBe("查看智能体");
+    expect(translateToolLabel("Checked agent")).toBe("已查看智能体");
+    expect(translateToolLabel("List agents")).toBe("列出智能体");
+    expect(translateToolLabel("Take screenshot")).toBe("截取屏幕截图");
+    expect(translateToolLabel("Run JavaScript")).toBe("执行 JavaScript");
+
+    // Normalized tool names.
+    expect([
+      "Glob", "Grep", "Web search", "Web fetch", "Read file", "Edit file",
+      "Write file", "Run command", "Apply patch", "Invoke subagent", "Run workflow",
+    ].map(translateToolLabel)).toEqual([
+      "查找文件", "内容搜索", "联网搜索", "抓取网页", "读取文件", "编辑文件",
+      "写入文件", "执行命令", "应用补丁", "启动子智能体", "运行工作流",
+    ]);
+
+    // Unknown / custom MCP tool names stay verbatim.
+    for (const custom of ["mcp__foo__bar", "github:list_issues", "Custom tool", "constructor"]) {
+      expect(translateToolLabel(custom)).toBe(custom);
+    }
+
+    // Tool-call group summary Paseo completed fragments.
+    expect(translateToolGroupSummary("Created agent")).toBe("已创建智能体");
+    expect(translateToolGroupSummary("Sent message ×2")).toBe("已发送消息 ×2");
+    expect(translateToolGroupSummary("读取了 2 个文件 和 checked agent"))
+      .toBe("读取了 2 个文件 和 已查看智能体");
+    expect(translateToolGroupSummary("编辑了 1 个文件, created agent, 和 listed agents ×3"))
+      .toBe("编辑了 1 个文件, 已创建智能体, 和 已列出智能体 ×3");
+    expect(translateToolGroupSummary("读取了 2 个文件")).toBe("读取了 2 个文件");
   });
 });
 
@@ -400,6 +454,107 @@ describe("scoped host controls", () => {
       .toBe("Opus 5.5 · Low · Accept edits · 50k / 200k tokens (25%)");
     expect(query('[data-testid="subagents-track-row-facts-ag-1"]').textContent)
       .toBe("Gemini 4 Neon · High · Full access · 258k / 1m tokens (25%)");
+  });
+
+  it("translates only the primary label of web tool-call badges, shimmer overlays, sheets and groups without touching paths or details", async () => {
+    document.body.innerHTML = `
+      <div id="badge-file" data-testid="tool-call-badge">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div>
+              <span class="primary">Read</span>
+              <span class="secondary">src/pages/Example.tsx</span>
+            </div>
+          </button>
+        </div>
+        <div class="details"><pre>Read</pre><span>Edit</span></div>
+      </div>
+      <div id="badge-shimmer" data-testid="tool-call-badge">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div>
+              <span class="primary">Read</span>
+              <span class="secondary">Read</span>
+              <div class="shimmer-overlay">
+                <span class="shimmer-primary">Read</span>
+                <span class="shimmer-secondary">Read</span>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+      <div id="badge-shimmer-no-secondary" data-testid="tool-call-badge">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div>
+              <span class="primary">Search</span>
+              <div class="shimmer-overlay">
+                <span class="shimmer-primary">Search</span>
+                <div class="spacer"></div>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+      <div id="tool-sheet">
+        <div class="header-row">
+          <div class="leading"><svg></svg></div>
+          <div class="title-group"><span class="sheet-title">Read</span></div>
+          <div class="trailing"><button data-testid="tool-call-sheet-close">X</button></div>
+        </div>
+        <div class="sheet-body"><span>Read</span></div>
+      </div>
+      <div id="tool-group" data-testid="tool-call-group">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div><span class="group-label">读取了 2 个文件 和 checked agent</span></div>
+          </button>
+        </div>
+        <div class="group-details"><span>Created agent</span></div>
+      </div>
+      <span data-testid="tool-call-group-sheet-summary">Created agent ×2</span>`;
+
+    controller = install(true);
+    expect(query("#badge-file .primary").textContent).toBe("读取");
+    expect(query("#badge-file .secondary").textContent).toBe("src/pages/Example.tsx");
+    expect(query("#badge-file .details").textContent).toBe("ReadEdit");
+
+    expect(query("#badge-shimmer .primary").textContent).toBe("读取");
+    expect(query("#badge-shimmer .secondary").textContent).toBe("Read");
+    expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("读取");
+    expect(query("#badge-shimmer .shimmer-secondary").textContent).toBe("Read");
+
+    expect(query("#badge-shimmer-no-secondary .primary").textContent).toBe("搜索");
+    expect(query("#badge-shimmer-no-secondary .shimmer-primary").textContent).toBe("搜索");
+
+    expect(query("#tool-sheet .sheet-title").textContent).toBe("读取");
+    expect(query("#tool-sheet .sheet-body").textContent).toBe("Read");
+
+    expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 已查看智能体");
+    expect(query("#tool-group .group-details").textContent).toBe("Created agent");
+    expect(query('[data-testid="tool-call-group-sheet-summary"]').textContent).toBe("已创建智能体 ×2");
+
+    controller.setEnabled(false);
+    expect(query("#badge-file .primary").textContent).toBe("Read");
+    expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("Read");
+    expect(query("#tool-sheet .sheet-title").textContent).toBe("Read");
+    expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
+    expect(query('[data-testid="tool-call-group-sheet-summary"]').textContent).toBe("Created agent ×2");
+
+    controller.setEnabled(true);
+    expect(query("#badge-file .primary").textContent).toBe("读取");
+    expect(query("#tool-sheet .sheet-title").textContent).toBe("读取");
+
+    controller.dispose();
+    expect(query("#badge-file .primary").textContent).toBe("Read");
+    expect(query("#badge-shimmer .primary").textContent).toBe("Read");
+    expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("Read");
+    expect(query("#tool-sheet .sheet-title").textContent).toBe("Read");
+    expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
   });
 
   it("keeps menus translated through backdrop clicks, Escape and exit animations", async () => {

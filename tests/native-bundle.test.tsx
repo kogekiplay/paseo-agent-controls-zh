@@ -235,6 +235,12 @@ it.skipIf(!bundlePath).each([
             testID: "agent-pane-subtitle",
             children: "Claude Opus 4.5 · Low · Accept edits · 50k / 200k tokens (25%)",
           })
+          : null, version === "0.18"
+          ? jsx.jsx("NativeToolBadge", {
+            testID: "tool-call-badge",
+            label: "Read",
+            secondaryLabel: "src/pages/Example.tsx",
+          })
           : null] }));
       });
       if (usesModern) {
@@ -246,6 +252,10 @@ it.skipIf(!bundlePath).each([
       if (version === "0.18") {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · 低 · 自动接受编辑 · 50k / 200k tokens (25%)");
+        expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({
+          label: "读取",
+          secondaryLabel: "src/pages/Example.tsx",
+        });
       }
       if (usesItems) {
         expect(app!.root.findByType("NativeText").props).toMatchObject({
@@ -305,6 +315,10 @@ it.skipIf(!bundlePath).each([
       if (version === "0.18") {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · Low · Accept edits · 50k / 200k tokens (25%)");
+        expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({
+          label: "Read",
+          secondaryLabel: "src/pages/Example.tsx",
+        });
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultra code", "Ultra code"]);
@@ -326,6 +340,10 @@ it.skipIf(!bundlePath).each([
       if (version === "0.18") {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · 低 · 自动接受编辑 · 50k / 200k tokens (25%)");
+        expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({
+          label: "读取",
+          secondaryLabel: "src/pages/Example.tsx",
+        });
       }
       await act(() => release!());
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
@@ -340,6 +358,10 @@ it.skipIf(!bundlePath).each([
       if (version === "0.18") {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · Low · Accept edits · 50k / 200k tokens (25%)");
+        expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({
+          label: "Read",
+          secondaryLabel: "src/pages/Example.tsx",
+        });
       }
     } finally {
       if (app) await act(() => app!.unmount());

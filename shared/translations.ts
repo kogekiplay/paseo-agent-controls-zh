@@ -230,3 +230,235 @@ export function translateFactsLine(text: string, provider?: string): string {
   return text.slice(0, text.length - text.trimStart().length)
     + next.join(FACTS_SEPARATOR) + text.slice(text.trimEnd().length);
 }
+
+/**
+ * Dedicated tool-call action labels (kept separate from UI control `phrases`
+ * so action words like Read/Edit/Write/Search/Task/Shell never leak into
+ * unrelated controls). Covers Paseo 0.18.2's buildToolCallDisplayModel (5596),
+ * all 67 entries of PASEO_TOOL_CATALOG (5599), and common normalized tool names.
+ */
+const PASEO_TOOL_COMPLETED_LABELS: Readonly<Record<string, string>> = {
+  "Created agent": "已创建智能体",
+  "Sent message": "已发送消息",
+  "Checked agent": "已查看智能体",
+  "Read agent activity": "已读取智能体动态",
+  "Listed agents": "已列出智能体",
+  "Updated agent": "已更新智能体",
+  "Set agent mode": "已设置智能体模式",
+  "Canceled agent": "已取消智能体",
+  "Archived agent": "已归档智能体",
+  "Killed agent": "已终止智能体",
+  "Listed permissions": "已列出权限请求",
+  "Responded to permission": "已回复权限请求",
+  "Created workspace": "已创建工作区",
+  "Listed hosts": "已列出主机",
+  "Listed workspaces": "已列出工作区",
+  "Renamed workspace": "已重命名工作区",
+  "Updated workspace": "已更新工作区",
+  "Archived workspace": "已归档工作区",
+  "Listed scripts": "已列出脚本",
+  "Started script": "已启动脚本",
+  "Stopped script": "已停止脚本",
+  "Created terminal": "已创建终端",
+  "Listed terminals": "已列出终端",
+  "Read terminal": "已读取终端",
+  "Sent keys": "已发送按键",
+  "Killed terminal": "已终止终端",
+  "Watching change request": "已关注变更请求",
+  "Stopped watching change request": "已取消关注变更请求",
+  "Change request update": "变更请求更新",
+  "Created schedule": "已创建定时任务",
+  "Created heartbeat": "已创建心跳任务",
+  "Updated schedule": "已更新定时任务",
+  "Listed schedules": "已列出定时任务",
+  "Inspected schedule": "已查看定时任务",
+  "Read schedule logs": "已读取定时任务日志",
+  "Ran schedule": "已运行定时任务",
+  "Paused schedule": "已暂停定时任务",
+  "Resumed schedule": "已恢复定时任务",
+  "Deleted schedule": "已删除定时任务",
+  "Deleted heartbeat": "已删除心跳任务",
+  "Listed providers": "已列出提供方",
+  "Listed models": "已列出模型",
+  "Listed profiles": "已列出预设",
+  "Inspected provider": "已查看提供方",
+  "Listed browser hosts": "已列出浏览器主机",
+  "Listed browser tabs": "已列出浏览器标签页",
+  "Opened browser tab": "已打开浏览器标签页",
+  "Closed browser tab": "已关闭浏览器标签页",
+  "Navigated": "已打开网页",
+  "Went back": "已后退",
+  "Went forward": "已前进",
+  "Reloaded page": "已刷新页面",
+  "Snapshotted page": "已获取页面快照",
+  "Took screenshot": "已截取屏幕截图",
+  "Clicked element": "已点击元素",
+  "Hovered element": "已悬停元素",
+  "Dragged element": "已拖拽元素",
+  "Filled field": "已填写输入框",
+  "Selected option": "已选择选项",
+  "Typed text": "已输入文本",
+  "Pressed key": "已按下按键",
+  "Uploaded files": "已上传文件",
+  "Waited for page": "已等待页面",
+  "Scrolled page": "已滚动页面",
+  "Resized browser": "已调整浏览器尺寸",
+  "Read browser logs": "已读取浏览器日志",
+  "Ran JavaScript": "已执行 JavaScript",
+};
+
+const PASEO_TOOL_COMPLETED_LOWER: ReadonlyMap<string, string> = new Map(
+  Object.entries(PASEO_TOOL_COMPLETED_LABELS).map(([key, value]) => [key.toLowerCase(), value]),
+);
+
+export const toolLabels: Readonly<Record<string, string>> = {
+  // Module 5596 standard tool call actions.
+  "Read": "读取",
+  "Edit": "编辑",
+  "Write": "写入",
+  "Search": "搜索",
+  "Fetch": "获取",
+  "Shell": "执行",
+  "Worktree setup": "工作树初始化",
+  "Task": "任务",
+  "Plan": "计划",
+  "Thinking": "思考",
+  "Terminal": "终端",
+
+  // Module 5599 PASEO_TOOL_CATALOG completed labels (present-tense labels below override shared keys).
+  ...PASEO_TOOL_COMPLETED_LABELS,
+
+  // Module 5599 PASEO_TOOL_CATALOG active labels (all 67 entries).
+  "Create agent": "创建智能体",
+  "Send message": "发送消息",
+  "Check agent": "查看智能体",
+  "Read agent activity": "读取智能体动态",
+  "List agents": "列出智能体",
+  "Update agent": "更新智能体",
+  "Set agent mode": "设置智能体模式",
+  "Cancel agent": "取消智能体",
+  "Archive agent": "归档智能体",
+  "Kill agent": "终止智能体",
+  "List permissions": "列出权限请求",
+  "Respond to permission": "回复权限请求",
+  "Create workspace": "创建工作区",
+  "List hosts": "列出主机",
+  "List workspaces": "列出工作区",
+  "Rename workspace": "重命名工作区",
+  "Update workspace": "更新工作区",
+  "Archive workspace": "归档工作区",
+  "List scripts": "列出脚本",
+  "Start script": "启动脚本",
+  "Stop script": "停止脚本",
+  "Create terminal": "创建终端",
+  "List terminals": "列出终端",
+  "Read terminal": "读取终端",
+  "Send keys": "发送按键",
+  "Kill terminal": "终止终端",
+  "Watch change request": "关注变更请求",
+  "Stop watching change request": "取消关注变更请求",
+  "Change request update": "变更请求更新",
+  "Create schedule": "创建定时任务",
+  "Create heartbeat": "创建心跳任务",
+  "Update schedule": "更新定时任务",
+  "List schedules": "列出定时任务",
+  "Inspect schedule": "查看定时任务",
+  "Read schedule logs": "读取定时任务日志",
+  "Run schedule": "运行定时任务",
+  "Pause schedule": "暂停定时任务",
+  "Resume schedule": "恢复定时任务",
+  "Delete schedule": "删除定时任务",
+  "Delete heartbeat": "删除心跳任务",
+  "List providers": "列出提供方",
+  "List models": "列出模型",
+  "List profiles": "列出预设",
+  "Inspect provider": "查看提供方",
+  "List browser hosts": "列出浏览器主机",
+  "List browser tabs": "列出浏览器标签页",
+  "Open browser tab": "打开浏览器标签页",
+  "Close browser tab": "关闭浏览器标签页",
+  "Navigate": "打开网页",
+  "Go back": "后退",
+  "Go forward": "前进",
+  "Reload page": "刷新页面",
+  "Snapshot page": "获取页面快照",
+  "Take screenshot": "截取屏幕截图",
+  "Click element": "点击元素",
+  "Hover element": "悬停元素",
+  "Drag element": "拖拽元素",
+  "Fill field": "填写输入框",
+  "Select option": "选择选项",
+  "Type text": "输入文本",
+  "Press key": "按下按键",
+  "Upload files": "上传文件",
+  "Wait for page": "等待页面",
+  "Scroll page": "滚动页面",
+  "Resize browser": "调整浏览器尺寸",
+  "Read browser logs": "读取浏览器日志",
+  "Run JavaScript": "执行 JavaScript",
+
+  // Common normalized tool names produced by buildToolCallDisplayModel's normalizer.
+  "Glob": "查找文件",
+  "Grep": "内容搜索",
+  "Web search": "联网搜索",
+  "Web fetch": "抓取网页",
+  "Read file": "读取文件",
+  "Edit file": "编辑文件",
+  "Write file": "写入文件",
+  "Run command": "执行命令",
+  "List dir": "列出目录",
+  "Find by name": "按名称查找",
+  "Grep search": "内容搜索",
+  "Search web": "联网搜索",
+  "Todo write": "更新待办",
+  "Ask question": "询问用户",
+  "Apply patch": "应用补丁",
+  "Update plan": "更新计划",
+  "Multi edit": "批量编辑",
+  "Bash": "执行命令",
+  "Invoke subagent": "启动子智能体",
+  "Define subagent": "定义子智能体",
+  "Manage subagents": "管理子智能体",
+  "Manage task": "管理任务",
+  "Schedule": "定时任务",
+  "Run workflow": "运行工作流",
+  "Read resource": "读取资源",
+  "List resources": "列出资源",
+  "Call mcp tool": "调用 MCP 工具",
+  "Update steps": "更新步骤",
+  "View file": "查看文件",
+  "Write to file": "写入文件",
+  "Replace file content": "编辑文件",
+  "Multi replace file content": "批量编辑",
+};
+
+export function translateToolLabel(text: string): string {
+  const trimmed = text.trim();
+  if (!Object.hasOwn(toolLabels, trimmed)) return text;
+  const translated = toolLabels[trimmed];
+  if (translated === trimmed) return text;
+  return text.slice(0, text.length - text.trimStart().length)
+    + translated + text.slice(text.trimEnd().length);
+}
+
+const TOOL_GROUP_DELIMITERS = /(,\s*(?:和|and)\s+|\s+(?:和|and)\s+|,\s*)/;
+const TOOL_GROUP_ITEM = /^(.+?)(\s*\u00d7\d+)?$/;
+
+export function translateToolGroupSummary(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+  const tokens = trimmed.split(TOOL_GROUP_DELIMITERS);
+  let changed = false;
+  for (let i = 0; i < tokens.length; i += 2) {
+    const match = tokens[i].match(TOOL_GROUP_ITEM);
+    if (!match) continue;
+    const translated = PASEO_TOOL_COMPLETED_LOWER.get(match[1].trim().toLowerCase());
+    if (translated) {
+      tokens[i] = `${translated}${match[2] ?? ""}`;
+      changed = true;
+    }
+  }
+  if (!changed) return text;
+  return text.slice(0, text.length - text.trimStart().length)
+    + tokens.join("") + text.slice(text.trimEnd().length);
+}

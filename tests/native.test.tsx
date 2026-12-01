@@ -799,6 +799,91 @@ describe("native render adapter", () => {
     expect(textOf("subagents-track-row-facts-ag-1")).toBe("Gemini 4 Neon · High · Full access · 258k / 1m tokens (25%)");
   });
 
+  it("translates native tool-call badges, sheet headers and group summaries without touching paths or details", async () => {
+    function ExpandableBadge(props: Record<string, unknown>) {
+      const renderDetails = props.renderDetails as (() => ReactNode) | undefined;
+      return rawJsx.jsx("NativeToolBadge", {
+        testID: props.testID,
+        label: props.label,
+        secondaryLabel: props.secondaryLabel,
+        shimmerLabel: props.isLoading ? props.label : undefined,
+        children: renderDetails ? renderDetails() : null,
+      });
+    }
+    function SheetHeaderView(props: Record<string, unknown>) {
+      return rawJsx.jsx("NativeSheetHeader", props);
+    }
+
+    controller = installNative();
+    await mount(rawJsx.jsxs("NativeView", { children: [
+      rawJsx.jsx(ExpandableBadge, {
+        testID: "tool-call-badge",
+        label: "Read",
+        secondaryLabel: "src/pages/Example.tsx",
+        isLoading: true,
+        renderDetails: () => rawJsx.jsx("NativeToolDetails", { children: "Read" }),
+      }),
+      rawJsx.jsx(ExpandableBadge, {
+        testID: "tool-call-badge",
+        label: "Edit",
+        secondaryLabel: "Read",
+      }),
+      rawJsx.jsx(ExpandableBadge, {
+        testID: "tool-call-badge",
+        label: "mcp__custom__tool",
+        secondaryLabel: "args",
+      }),
+      rawJsx.jsx(SheetHeaderView, {
+        closeTestID: "tool-call-sheet-close",
+        header: { title: "Read", leading: "icon" },
+      }),
+      rawJsx.jsx(ExpandableBadge, {
+        testID: "tool-call-group",
+        label: "读取了 2 个文件 和 sent message ×2",
+      }),
+      rawJsx.jsx(SheetHeaderView, {
+        closeTestID: "tool-call-group-sheet-close",
+        header: { title: "Created agent", titleTestID: "tool-call-group-sheet-summary" },
+      }),
+    ] }));
+
+    const badges = () => renderer!.root.findAllByType("NativeToolBadge");
+    const headers = () => renderer!.root.findAllByType("NativeSheetHeader");
+    expect(badges()[0].props).toMatchObject({
+      label: "读取",
+      secondaryLabel: "src/pages/Example.tsx",
+      shimmerLabel: "读取",
+    });
+    expect(renderer!.root.findByType("NativeToolDetails").props.children).toBe("Read");
+    expect(badges()[1].props).toMatchObject({ label: "编辑", secondaryLabel: "Read" });
+    expect(badges()[2].props).toMatchObject({ label: "mcp__custom__tool", secondaryLabel: "args" });
+    expect(headers()[0].props.header).toEqual({ title: "读取", leading: "icon" });
+    expect(badges()[3].props.label).toBe("读取了 2 个文件 和 已发送消息 ×2");
+    expect(headers()[1].props.header).toEqual({
+      title: "已创建智能体",
+      titleTestID: "tool-call-group-sheet-summary",
+    });
+
+    await act(() => controller!.setEnabled(false));
+    expect(badges()[0].props).toMatchObject({
+      label: "Read",
+      secondaryLabel: "src/pages/Example.tsx",
+      shimmerLabel: "Read",
+    });
+    expect(headers()[0].props.header).toEqual({ title: "Read", leading: "icon" });
+    expect(badges()[3].props.label).toBe("读取了 2 个文件 和 sent message ×2");
+    expect(headers()[1].props.header.title).toBe("Created agent");
+
+    await act(() => controller!.setEnabled(true));
+    expect(badges()[0].props.label).toBe("读取");
+    expect(headers()[0].props.header.title).toBe("读取");
+
+    await act(() => controller!.dispose());
+    expect(badges()[0].props.label).toBe("Read");
+    expect(headers()[0].props.header.title).toBe("Read");
+    expect(badges()[3].props.label).toBe("读取了 2 个文件 和 sent message ×2");
+  });
+
   it("leaves chat content, input content and model labels unchanged", async () => {
     controller = installNative();
     await mount(rawJsx.jsxs("NativeView", { children: [

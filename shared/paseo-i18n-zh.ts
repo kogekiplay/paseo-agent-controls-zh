@@ -1089,6 +1089,11 @@ export const paseoZhOverrides: NestedTranslations = {
         noSearchMatches: "没有匹配的模型",
         noneDetected: "未检测到模型",
         custom: "自定义模型",
+        shownInfo: "勾选的模型会优先显示在选择器中。其余模型仍可搜索。",
+        allShown: "已显示全部模型",
+        resetShownLabel: "在选择器中显示全部模型",
+        shownReset: "已恢复显示全部模型",
+        failedToSaveShown: "无法保存模型显示设置",
       },
     },
     project: {

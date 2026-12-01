@@ -9,7 +9,13 @@ import React, {
 } from "react";
 import JsxRuntime from "react/jsx-runtime";
 import { Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
-import { translateFactsLine, translatePhrase, type TranslationContext } from "../shared/translations";
+import {
+  translateFactsLine,
+  translatePhrase,
+  translateToolGroupSummary,
+  translateToolLabel,
+  type TranslationContext,
+} from "../shared/translations";
 import { BOLT_SIZE, BOLT_OFFSET } from "../shared/speed-icon";
 import type { TranslationController } from "./web";
 
@@ -57,6 +63,20 @@ function isFactsLine(props: Props): boolean {
   return typeof props.testID === "string"
     && (props.testID === "agent-pane-subtitle" || props.testID.startsWith(SUBAGENT_FACTS_PREFIX))
     && typeof props.children === "string";
+}
+function isToolBadge(props: Props): boolean {
+  return props.testID === "tool-call-badge" && typeof props.label === "string";
+}
+function isToolGroupBadge(props: Props): boolean {
+  return props.testID === "tool-call-group" && typeof props.label === "string";
+}
+function isToolSheetHeader(props: Props): boolean {
+  return props.closeTestID === "tool-call-sheet-close"
+    && record(props.header) && typeof props.header.title === "string";
+}
+function isToolGroupSheetHeader(props: Props): boolean {
+  return props.closeTestID === "tool-call-group-sheet-close"
+    && record(props.header) && typeof props.header.title === "string";
 }
 function groupKind(props: Props): Scope["kind"] | null {
   if (!providerOf(props)) return null;
@@ -366,6 +386,32 @@ export function installNative(): TranslationController {
           const next = translateFactsLine(props.children as string, inherited.provider);
           if (next !== props.children) translated = { ...props, children: next };
         }
+      } else if (isToolBadge(props)) {
+        if (active) {
+          const next = translateToolLabel(props.label as string);
+          if (next !== props.label) translated = { ...props, label: next };
+        }
+      } else if (isToolGroupBadge(props)) {
+        if (active) {
+          const next = translateToolGroupSummary(props.label as string);
+          if (next !== props.label) translated = { ...props, label: next };
+        }
+      } else if (isToolSheetHeader(props)) {
+        if (active) {
+          const headerProps = props.header as Props;
+          const next = translateToolLabel(headerProps.title as string);
+          if (next !== headerProps.title) {
+            translated = { ...props, header: { ...headerProps, title: next } };
+          }
+        }
+      } else if (isToolGroupSheetHeader(props)) {
+        if (active) {
+          const headerProps = props.header as Props;
+          const next = translateToolGroupSummary(headerProps.title as string);
+          if (next !== headerProps.title) {
+            translated = { ...props, header: { ...headerProps, title: next } };
+          }
+        }
       }
       // 0.16's TailEllipsisText drops an entire trailing word when it cannot
       // fit, wasting a large part of a phone's model slot for routed names.
@@ -396,6 +442,8 @@ export function installNative(): TranslationController {
             anchors.set(props.ref, scoped(control));
           }
           if (groupKind(props) || control || isFoldedModelLabel(props) || isFactsLine(props)
+            || isToolBadge(props) || isToolGroupBadge(props)
+            || isToolSheetHeader(props) || isToolGroupSheetHeader(props)
             || (isMenu(props) && anchors.has(props.anchorRef as object))) args[0] = component(type);
         }
       }
