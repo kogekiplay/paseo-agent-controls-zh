@@ -12,6 +12,10 @@ import { Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-n
 import {
   translateFactsLine,
   translatePhrase,
+  translateQuestionAction,
+  translateQuestionHeader,
+  translateQuestionOptionPrefix,
+  translateQuestionPlaceholder,
   translateToolGroupSummary,
   translateToolLabel,
   type TranslationContext,
@@ -22,7 +26,7 @@ import type { TranslationController } from "./web";
 type Props = Record<string, unknown>;
 type Factory = (...args: unknown[]) => unknown;
 type Scope = TranslationContext & {
-  kind: "controls" | "thinking" | "mode" | "speed" | "feature" | "none";
+  kind: "controls" | "thinking" | "mode" | "speed" | "feature" | "question" | "none";
   surface?: "toolbar" | "sheet";
   foldedModel?: boolean;
 };
@@ -77,6 +81,49 @@ function isToolSheetHeader(props: Props): boolean {
 function isToolGroupSheetHeader(props: Props): boolean {
   return props.closeTestID === "tool-call-group-sheet-close"
     && record(props.header) && typeof props.header.title === "string";
+}
+function isQuestionCard(props: Props): boolean {
+  return props.testID === "question-form-card";
+}
+function isQuestionNavTab(props: Props): boolean {
+  return typeof props.testID === "string" && props.testID.startsWith("question-form-question-nav-");
+}
+function isQuestionNavItem(props: Props): boolean {
+  return typeof props.index === "number" && typeof props.total === "number"
+    && typeof props.header === "string" && typeof props.onSelect === "function";
+}
+function isQuestionOption(props: Props): boolean {
+  return typeof props.qIndex === "number" && typeof props.optIndex === "number"
+    && record(props.option) && typeof props.option.label === "string"
+    && typeof props.onToggle === "function";
+}
+function isQuestionInput(props: Props): boolean {
+  if (typeof props.placeholder !== "string") return false;
+  if (typeof props.qIndex === "number" && typeof props.onChange === "function") return true;
+  return typeof props.onChangeText === "function"
+    && translateQuestionPlaceholder(props.placeholder) !== props.placeholder;
+}
+function isQuestionDismiss(props: Props): boolean {
+  return props.testID === "question-form-dismiss";
+}
+function translateElementText(node: unknown, translator: (value: string) => string): unknown {
+  if (typeof node === "string") return translator(node);
+  if (Array.isArray(node)) {
+    let changed = false;
+    const next = node.map((child) => {
+      const translated = translateElementText(child, translator);
+      if (translated !== child) changed = true;
+      return translated;
+    });
+    return changed ? next : node;
+  }
+  if (React.isValidElement(node) && record(node.props) && "children" in node.props) {
+    const translated = translateElementText(node.props.children, translator);
+    if (translated !== node.props.children) {
+      return React.cloneElement(node as React.ReactElement<Props>, undefined, translated as ReactNode);
+    }
+  }
+  return node;
 }
 function groupKind(props: Props): Scope["kind"] | null {
   if (!providerOf(props)) return null;
@@ -412,6 +459,46 @@ export function installNative(): TranslationController {
             translated = { ...props, header: { ...headerProps, title: next } };
           }
         }
+      } else if (isQuestionCard(props)) {
+        scope = { kind: "question", provider: inherited.provider };
+      } else if (inherited.kind === "question" && isQuestionNavItem(props)) {
+        if (active) {
+          const next = translateQuestionHeader(props.header as string);
+          if (next !== props.header) translated = { ...props, header: next };
+        }
+      } else if (isQuestionNavTab(props)) {
+        if (active) {
+          const nextA11y = typeof props.accessibilityLabel === "string"
+            ? translateQuestionHeader(props.accessibilityLabel) : props.accessibilityLabel;
+          const nextChildren = "children" in props
+            ? translateElementText(props.children, translateQuestionHeader) : props.children;
+          if (nextA11y !== props.accessibilityLabel || nextChildren !== props.children) {
+            translated = { ...props, accessibilityLabel: nextA11y, children: nextChildren };
+          }
+        }
+      } else if (inherited.kind === "question" && isQuestionOption(props)) {
+        if (active) {
+          const optionProps = props.option as Props;
+          const next = translateQuestionOptionPrefix(optionProps.label as string);
+          if (next !== optionProps.label) {
+            translated = { ...props, option: { ...optionProps, label: next } };
+          }
+        }
+      } else if (inherited.kind === "question" && isQuestionInput(props)) {
+        if (active) {
+          const next = translateQuestionPlaceholder(props.placeholder as string);
+          if (next !== props.placeholder) translated = { ...props, placeholder: next };
+        }
+      } else if (isQuestionDismiss(props)) {
+        if (active) {
+          const nextA11y = typeof props.accessibilityLabel === "string"
+            ? translateQuestionAction(props.accessibilityLabel) : props.accessibilityLabel;
+          const nextChildren = "children" in props
+            ? translateElementText(props.children, translateQuestionAction) : props.children;
+          if (nextA11y !== props.accessibilityLabel || nextChildren !== props.children) {
+            translated = { ...props, accessibilityLabel: nextA11y, children: nextChildren };
+          }
+        }
       }
       // 0.16's TailEllipsisText drops an entire trailing word when it cannot
       // fit, wasting a large part of a phone's model slot for routed names.
@@ -444,6 +531,8 @@ export function installNative(): TranslationController {
           if (groupKind(props) || control || isFoldedModelLabel(props) || isFactsLine(props)
             || isToolBadge(props) || isToolGroupBadge(props)
             || isToolSheetHeader(props) || isToolGroupSheetHeader(props)
+            || isQuestionCard(props) || isQuestionNavTab(props) || isQuestionNavItem(props)
+            || isQuestionOption(props) || isQuestionInput(props) || isQuestionDismiss(props)
             || (isMenu(props) && anchors.has(props.anchorRef as object))) args[0] = component(type);
         }
       }

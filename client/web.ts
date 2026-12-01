@@ -1,6 +1,10 @@
 import {
   translateFactsLine,
   translatePhrase,
+  translateQuestionAction,
+  translateQuestionHeader,
+  translateQuestionOptionPrefix,
+  translateQuestionPlaceholder,
   translateToolGroupSummary,
   translateToolLabel,
   ULTRAFAST_LABEL,
@@ -79,15 +83,17 @@ const TOOL_GROUP = '[data-testid="tool-call-group"]';
 const TOOL_SHEET_CLOSE = '[data-testid="tool-call-sheet-close"]';
 const TOOL_GROUP_SUMMARY = '[data-testid="tool-call-group-sheet-summary"]';
 const TOOL_SURFACES = `${TOOL_BADGE},${TOOL_GROUP},${TOOL_SHEET_CLOSE},${TOOL_GROUP_SUMMARY}`;
+const QUESTION_CARD = '[data-testid="question-form-card"]';
 const MENUS = '[data-testid="combobox-desktop-container"],[role="dialog"],[aria-modal="true"]';
 const TOOLTIP = '[role="tooltip"]';
 const TOOLTIP_OWNER = "data-paseo-agent-controls-zh-tooltip";
 const SPEED_CONTROL = '[data-testid="agent-feature-service_tier"]';
 const SINGLE_BOLT_VIEW_BOX = `0 0 ${BOLT_SIZE} ${BOLT_SIZE}`;
 const DOUBLE_BOLT_VIEW_BOX = `${-BOLT_OFFSET} 0 ${BOLT_SIZE + BOLT_OFFSET} ${BOLT_SIZE}`;
-const SURFACES = `${CONTROLS},${FOLDED_THINKING},${FACTS},${TOOL_SURFACES},${MENUS},${TOOLTIP}`;
+const SURFACES = `${CONTROLS},${FOLDED_THINKING},${FACTS},${TOOL_SURFACES},${QUESTION_CARD},${MENUS},${TOOLTIP}`;
 const PROVIDER_SIGNALS = '[data-testid^="workspace-tab-agent_"],[data-testid="combined-model-selector"],[data-testid="agent-controls-model"]';
 const EXCLUDED = 'input,textarea,[contenteditable="true"],pre,code,script,style,svg';
+const QUESTION_OPTION_EXCLUDED = `${EXCLUDED},[data-testid="question-form-option-description"],[data-testid="question-form-option-preview"]`;
 const ATTRIBUTES = ["aria-label", "title", "placeholder"] as const;
 const OWNER = Symbol.for("paseo.agent-controls-zh.cleanup");
 const STORAGE = "paseo.agent-controls-zh.enabled";
@@ -329,23 +335,70 @@ export function install(
     if (node instanceof Element && node.matches(EXCLUDED)) return;
     for (const child of Array.from(node.childNodes)) walkFacts(child, provider);
   }
+  function translateAttributeWith(
+    element: Element,
+    attribute: string,
+    translator: (value: string) => string,
+  ) {
+    const current = element.getAttribute(attribute);
+    const changes = attributeChanges.get(element);
+    const previous = changes?.get(attribute);
+    const original = previous?.translated === current ? previous.original : current;
+    const translated = original === null ? null : translator(original);
+    if (translated === null || translated === original) {
+      if (original !== null && current !== original) element.setAttribute(attribute, original);
+      changes?.delete(attribute);
+    } else {
+      const updated = changes ?? new Map<string, Change>();
+      updated.set(attribute, { original: original!, translated });
+      attributeChanges.set(element, updated);
+      if (current !== translated) element.setAttribute(attribute, translated);
+    }
+    if (attributeChanges.get(element)?.size === 0) attributeChanges.delete(element);
+  }
   function translateAttributes(element: Element, context: TranslationContext) {
     for (const attribute of ATTRIBUTES) {
-      const current = element.getAttribute(attribute);
-      const changes = attributeChanges.get(element);
-      const previous = changes?.get(attribute);
-      const original = previous?.translated === current ? previous.original : current;
-      const translated = original === null ? null : translatePhrase(original, context);
-      if (translated === null || translated === original) {
-        if (original !== null && current !== original) element.setAttribute(attribute, original);
-        changes?.delete(attribute);
-      } else {
-        const updated = changes ?? new Map<string, Change>();
-        updated.set(attribute, { original: original!, translated });
-        attributeChanges.set(element, updated);
-        if (current !== translated) element.setAttribute(attribute, translated);
+      translateAttributeWith(element, attribute, (original) => translatePhrase(original, context));
+    }
+  }
+  function walkTextWith(node: Node, translator: (value: string) => string) {
+    if (node instanceof Text) {
+      if (!node.parentElement?.closest(EXCLUDED)) translateNodeWith(node, translator);
+      return;
+    }
+    if (node instanceof Element && node.matches(EXCLUDED)) return;
+    for (const child of Array.from(node.childNodes)) walkTextWith(child, translator);
+  }
+  function firstOptionText(node: Node): Text | null {
+    if (node instanceof Text) {
+      if (node.data.trim().length > 0 && !node.parentElement?.closest(QUESTION_OPTION_EXCLUDED)) {
+        return node;
       }
-      if (attributeChanges.get(element)?.size === 0) attributeChanges.delete(element);
+      return null;
+    }
+    if (node instanceof Element && node.matches(QUESTION_OPTION_EXCLUDED)) return null;
+    for (const child of Array.from(node.childNodes)) {
+      const found = firstOptionText(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  function updateQuestionCard(card: Element) {
+    for (const tab of Array.from(card.querySelectorAll('[data-testid^="question-form-question-nav-"]'))) {
+      translateAttributeWith(tab, "aria-label", translateQuestionHeader);
+      walkTextWith(tab, translateQuestionHeader);
+    }
+    for (const input of Array.from(card.querySelectorAll("input[placeholder],textarea[placeholder]"))) {
+      translateAttributeWith(input, "placeholder", translateQuestionPlaceholder);
+    }
+    for (const option of Array.from(card.querySelectorAll('[role="radio"],[role="checkbox"]'))) {
+      translateAttributeWith(option, "aria-label", translateQuestionOptionPrefix);
+      const firstText = firstOptionText(option);
+      if (firstText) translateNodeWith(firstText, translateQuestionOptionPrefix);
+    }
+    for (const dismiss of Array.from(card.querySelectorAll('[data-testid="question-form-dismiss"]'))) {
+      translateAttributeWith(dismiss, "aria-label", translateQuestionAction);
+      walkTextWith(dismiss, translateQuestionAction);
     }
   }
   function walk(node: Node, context: TranslationContext) {
@@ -431,11 +484,14 @@ export function install(
       }
       const toolLabelSet = new Set(toolLabelTargets);
       const toolGroupSet = new Set(toolGroupTargets);
+      const questionCards = Array.from(document.querySelectorAll(QUESTION_CARD));
+      const questionCardSet = new Set(questionCards);
       const roots = [
         ...Array.from(document.querySelectorAll(`${CONTROLS},${FOLDED_THINKING}`)),
         ...factsRoots,
         ...toolLabelTargets,
         ...toolGroupTargets,
+        ...questionCards,
         ...ownedMenus.keys(),
         ...ownedTooltips.keys(),
       ];
@@ -460,6 +516,10 @@ export function install(
         }
         if (toolGroupSet.has(root)) {
           translateDirectText(root, translateToolGroupSummary);
+          continue;
+        }
+        if (questionCardSet.has(root)) {
+          updateQuestionCard(root);
           continue;
         }
         const tooltipOwnership = ownedTooltips.get(root);

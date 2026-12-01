@@ -173,6 +173,36 @@ it.skipIf(!bundlePath).each([
           jsx.jsx(ModeControl, props.modeControl as Record<string, unknown>),
         ] });
       }
+      function QuestionOption({ option }: Record<string, any>) {
+        return jsx.jsx("NativeQuestionOption", { children: option.label });
+      }
+      function QuestionInput({ placeholder }: Record<string, any>) {
+        return jsx.jsx("NativeQuestionInput", { placeholder });
+      }
+      function QuestionCard() {
+        const inputRef = useRef(null);
+        return jsx.jsxs("NativeView", {
+          testID: "question-form-card",
+          children: [
+            jsx.jsx("NativeQuestionTab", {
+              testID: "question-form-question-nav-1",
+              accessibilityLabel: "Question 1 of 2",
+              children: jsx.jsx("NativeQuestionTabText", { children: "Question 1" }),
+            }),
+            jsx.jsx(QuestionOption, {
+              qIndex: 0, optIndex: 0, option: { label: "(Recommended) #1 Dark theme" }, onToggle: () => {},
+            }),
+            jsx.jsx(QuestionInput, {
+              qIndex: 0, inputRef, placeholder: "Optional free-form answer to: Choose a theme", onChange: () => {},
+            }),
+            jsx.jsx("NativeQuestionDismiss", {
+              testID: "question-form-dismiss",
+              accessibilityLabel: "Dismiss",
+              children: jsx.jsx("NativeQuestionDismissText", { children: "Dismiss" }),
+            }),
+          ],
+        });
+      }
       await act(async () => {
         app = create(jsx.jsxs("NativeView", { children: [...["claude", "codex"].map((provider) =>
           jsx.jsx(Controls, {
@@ -241,6 +271,8 @@ it.skipIf(!bundlePath).each([
             label: "Read",
             secondaryLabel: "src/pages/Example.tsx",
           })
+          : null, version === "0.18"
+          ? jsx.jsx(QuestionCard, {})
           : null] }));
       });
       if (usesModern) {
@@ -256,6 +288,12 @@ it.skipIf(!bundlePath).each([
           label: "读取",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeQuestionTab").props.accessibilityLabel).toBe("第 1 / 2 题");
+        expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("问题 1");
+        expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("（推荐）#1 Dark theme");
+        expect(app!.root.findByType("NativeQuestionInput").props.placeholder)
+          .toBe("补充回答（可选）：Choose a theme");
+        expect(app!.root.findByType("NativeQuestionDismissText").props.children).toBe("关闭");
       }
       if (usesItems) {
         expect(app!.root.findByType("NativeText").props).toMatchObject({
@@ -319,6 +357,11 @@ it.skipIf(!bundlePath).each([
           label: "Read",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("Question 1");
+        expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("(Recommended) #1 Dark theme");
+        expect(app!.root.findByType("NativeQuestionInput").props.placeholder)
+          .toBe("Optional free-form answer to: Choose a theme");
+        expect(app!.root.findByType("NativeQuestionDismissText").props.children).toBe("Dismiss");
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultra code", "Ultra code"]);
@@ -344,6 +387,8 @@ it.skipIf(!bundlePath).each([
           label: "读取",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("问题 1");
+        expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("（推荐）#1 Dark theme");
       }
       await act(() => release!());
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
@@ -362,6 +407,10 @@ it.skipIf(!bundlePath).each([
           label: "Read",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("Question 1");
+        expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("(Recommended) #1 Dark theme");
+        expect(app!.root.findByType("NativeQuestionInput").props.placeholder)
+          .toBe("Optional free-form answer to: Choose a theme");
       }
     } finally {
       if (app) await act(() => app!.unmount());

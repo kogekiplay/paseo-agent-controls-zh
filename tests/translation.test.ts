@@ -4,6 +4,10 @@ import { install, type TranslationController } from "../client/web";
 import {
   translateFactsLine,
   translatePhrase,
+  translateQuestionAction,
+  translateQuestionHeader,
+  translateQuestionOptionPrefix,
+  translateQuestionPlaceholder,
   translateToolGroupSummary,
   translateToolLabel,
 } from "../shared/translations";
@@ -172,6 +176,15 @@ describe("UI phrase dictionary", () => {
       "写入文件", "执行命令", "应用补丁", "启动子智能体", "运行工作流",
     ]);
 
+    // Timeline agent lifecycle / notification event tool names.
+    expect([
+      "Agent finished", "Agent errored", "Agent needs permission", "Agent closed",
+      "Agent message", "Heartbeat", "Message received", "Agent needs attention",
+    ].map(translateToolLabel)).toEqual([
+      "智能体已完成", "智能体出错", "智能体需要权限", "智能体已关闭",
+      "智能体消息", "心跳", "收到消息", "智能体需要关注",
+    ]);
+
     // Unknown / custom MCP tool names stay verbatim.
     for (const custom of ["mcp__foo__bar", "github:list_issues", "Custom tool", "constructor"]) {
       expect(translateToolLabel(custom)).toBe(custom);
@@ -185,6 +198,33 @@ describe("UI phrase dictionary", () => {
     expect(translateToolGroupSummary("编辑了 1 个文件, created agent, 和 listed agents ×3"))
       .toBe("编辑了 1 个文件, 已创建智能体, 和 已列出智能体 ×3");
     expect(translateToolGroupSummary("读取了 2 个文件")).toBe("读取了 2 个文件");
+  });
+
+  it("translates question form headers, placeholders, option prefixes and English actions only", () => {
+    expect(translateQuestionHeader("Question 1")).toBe("问题 1");
+    expect(translateQuestionHeader("Question 2 of 3")).toBe("第 2 / 3 题");
+    expect(translateQuestionHeader("  Question 4  ")).toBe("  问题 4  ");
+    expect(translateQuestionHeader("Deployment")).toBe("Deployment");
+
+    expect(translateQuestionPlaceholder("Optional free-form answer to: Choose a theme"))
+      .toBe("补充回答（可选）：Choose a theme");
+    expect(translateQuestionPlaceholder("Optional free-form answer")).toBe("补充回答（可选）");
+    expect(translateQuestionPlaceholder("Free-form answer to: Extra notes")).toBe("补充回答：Extra notes");
+    expect(translateQuestionPlaceholder("Free-form answer")).toBe("补充回答");
+    expect(translateQuestionPlaceholder("Type your answer...")).toBe("输入你的回答…");
+    expect(translateQuestionPlaceholder("Other...")).toBe("其他…");
+    expect(translateQuestionPlaceholder("Custom placeholder")).toBe("Custom placeholder");
+
+    expect(translateQuestionOptionPrefix("(Recommended) #1 Dark theme")).toBe("（推荐）#1 Dark theme");
+    expect(translateQuestionOptionPrefix("  (recommended) Light theme")).toBe("  （推荐）Light theme");
+    expect(translateQuestionOptionPrefix("Light theme (Recommended)")).toBe("Light theme (Recommended)");
+    expect(translateQuestionOptionPrefix("（推荐）深色主题")).toBe("（推荐）深色主题");
+
+    expect(["Dismiss", "Skip", "Cancel", "Next", "Submit"].map(translateQuestionAction))
+      .toEqual(["关闭", "跳过", "取消", "下一步", "提交"]);
+    expect(translateQuestionAction("关闭")).toBe("关闭");
+    expect(translateQuestionAction("下一步")).toBe("下一步");
+    expect(translateQuestionAction("Custom")).toBe("Custom");
   });
 });
 
@@ -555,6 +595,72 @@ describe("scoped host controls", () => {
     expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("Read");
     expect(query("#tool-sheet .sheet-title").textContent).toBe("Read");
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
+  });
+
+  it("translates web question form cards without modifying question copy, descriptions, previews or user input", () => {
+    document.body.innerHTML = `
+      <section data-testid="question-form-card">
+        <div data-testid="question-form-question-nav" role="tablist">
+          <button data-testid="question-form-question-nav-1" aria-label="Question 1 of 2"><span>Question 1</span></button>
+          <button data-testid="question-form-question-nav-2" aria-label="Question 2 of 2"><span>Question 2</span></button>
+        </div>
+        <div data-testid="question-form-current-question"><p>(Recommended) Question 1 body</p></div>
+        <div role="radiogroup">
+          <div id="opt-1" role="radio" aria-label="(Recommended) #1 Dark theme">
+            <div>
+              <p class="opt-label">(Recommended) #1 Dark theme</p>
+              <div data-testid="question-form-option-description"><p>(Recommended) Description text</p></div>
+              <div data-testid="question-form-option-preview"><pre>(Recommended) preview: dark</pre></div>
+            </div>
+          </div>
+          <div id="opt-2" role="radio" aria-label="#2 Light theme">
+            <p class="opt-label">#2 Light theme</p>
+          </div>
+        </div>
+        <input id="q-input" placeholder="Optional free-form answer to: Which theme?" value="(Recommended) user typed" />
+        <button data-testid="question-form-dismiss" aria-label="Dismiss"><svg></svg><span>Dismiss</span></button>
+        <button data-testid="question-form-primary-action" aria-label="下一步"><span>下一步</span></button>
+      </section>
+      <input id="outside-input" placeholder="Optional free-form answer" />`;
+
+    controller = install(true);
+    expect(query('[data-testid="question-form-question-nav-1"]').textContent).toBe("问题 1");
+    expect(query('[data-testid="question-form-question-nav-1"]').getAttribute("aria-label")).toBe("第 1 / 2 题");
+    expect(query('[data-testid="question-form-question-nav-2"]').textContent).toBe("问题 2");
+    expect(query('[data-testid="question-form-question-nav-2"]').getAttribute("aria-label")).toBe("第 2 / 2 题");
+    expect(query('[data-testid="question-form-current-question"]').textContent).toBe("(Recommended) Question 1 body");
+
+    expect(query("#opt-1").getAttribute("aria-label")).toBe("（推荐）#1 Dark theme");
+    expect(query("#opt-1 .opt-label").textContent).toBe("（推荐）#1 Dark theme");
+    expect(query('[data-testid="question-form-option-description"]').textContent).toBe("(Recommended) Description text");
+    expect(query('[data-testid="question-form-option-preview"]').textContent).toBe("(Recommended) preview: dark");
+    expect(query("#opt-2 .opt-label").textContent).toBe("#2 Light theme");
+
+    const qInput = query("#q-input") as HTMLInputElement;
+    expect(qInput.placeholder).toBe("补充回答（可选）：Which theme?");
+    expect(qInput.value).toBe("(Recommended) user typed");
+    expect((query("#outside-input") as HTMLInputElement).placeholder).toBe("Optional free-form answer");
+
+    expect(query('[data-testid="question-form-dismiss"]').textContent).toBe("关闭");
+    expect(query('[data-testid="question-form-dismiss"]').getAttribute("aria-label")).toBe("关闭");
+    expect(query('[data-testid="question-form-primary-action"]').textContent).toBe("下一步");
+
+    controller.setEnabled(false);
+    expect(query('[data-testid="question-form-question-nav-1"]').textContent).toBe("Question 1");
+    expect(query('[data-testid="question-form-question-nav-1"]').getAttribute("aria-label")).toBe("Question 1 of 2");
+    expect(query("#opt-1 .opt-label").textContent).toBe("(Recommended) #1 Dark theme");
+    expect(qInput.placeholder).toBe("Optional free-form answer to: Which theme?");
+    expect(query('[data-testid="question-form-dismiss"]').textContent).toBe("Dismiss");
+
+    controller.setEnabled(true);
+    expect(query("#opt-1 .opt-label").textContent).toBe("（推荐）#1 Dark theme");
+    expect(qInput.placeholder).toBe("补充回答（可选）：Which theme?");
+
+    controller.dispose();
+    expect(query('[data-testid="question-form-question-nav-1"]').textContent).toBe("Question 1");
+    expect(query("#opt-1 .opt-label").textContent).toBe("(Recommended) #1 Dark theme");
+    expect(qInput.placeholder).toBe("Optional free-form answer to: Which theme?");
+    expect(query('[data-testid="question-form-dismiss"]').textContent).toBe("Dismiss");
   });
 
   it("keeps menus translated through backdrop clicks, Escape and exit animations", async () => {

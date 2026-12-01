@@ -884,6 +884,164 @@ describe("native render adapter", () => {
     expect(badges()[3].props.label).toBe("读取了 2 个文件 和 sent message ×2");
   });
 
+  it("translates native QuestionFormCard display elements while preserving submitted header keys and option values", async () => {
+    const questions = [
+      {
+        header: "Question 1",
+        question: "Which theme do you prefer?",
+        options: [
+          {
+            label: "(Recommended) #1 Dark theme",
+            description: "(Recommended) Keeps glare low",
+            preview: "(Recommended) theme: dark",
+          },
+          { label: "#2 Light theme" },
+        ],
+        multiSelect: false,
+        placeholder: "Optional free-form answer to: Which theme do you prefer?",
+        dismissLabel: "Dismiss",
+      },
+      {
+        header: "Question 2",
+        question: "Choose a font size",
+        options: [{ label: "Standard" }],
+        multiSelect: false,
+      },
+    ];
+    let submitted: Record<string, string> | null = null;
+
+    function NavItem({ index, total, header, onSelect }: Record<string, any>) {
+      return rawJsx.jsx("NativeQuestionTab", {
+        testID: `question-form-question-nav-${index + 1}`,
+        accessibilityLabel: `Question ${index + 1} of ${total}`,
+        onPress: () => onSelect(index),
+        children: rawJsx.jsx("NativeTabText", { children: header }),
+      });
+    }
+    function OptionRow({ qIndex, optIndex, option, multiSelect, onToggle }: Record<string, any>) {
+      return rawJsx.jsxs("NativeQuestionOption", {
+        accessibilityLabel: option.label,
+        onPress: () => onToggle(qIndex, optIndex, multiSelect),
+        children: [
+          rawJsx.jsx("NativeOptionLabel", { children: option.label }),
+          option.description ? rawJsx.jsx("NativeOptionDesc", { children: option.description }) : null,
+          option.preview ? rawJsx.jsx("NativeOptionPreview", { children: option.preview }) : null,
+        ],
+      });
+    }
+    function EditingTextInput(props: Record<string, unknown>) {
+      return rawJsx.jsx("NativeEditingInput", props);
+    }
+    function FreeFormInput({ qIndex, inputRef, value, placeholder, onChange }: Record<string, any>) {
+      return rawJsx.jsx(EditingTextInput, {
+        ref: inputRef,
+        placeholder,
+        initialValue: value,
+        onChangeText: (text: string) => onChange(qIndex, text),
+      });
+    }
+    function QuestionFormCard() {
+      const inputRef = useRef(null);
+      const [selections, setSelections] = useState<Record<number, Set<number>>>({});
+      const onToggle = (qIndex: number, optIndex: number) => {
+        setSelections((prev) => ({ ...prev, [qIndex]: new Set([optIndex]) }));
+      };
+      const onSubmit = () => {
+        // Mirrors Paseo 0.18.2 buildQuestionFormAnswers: keys by original header and option.label.
+        const answers: Record<string, string> = {};
+        for (let i = 0; i < questions.length; i += 1) {
+          const picked = selections[i];
+          if (picked && picked.size > 0) {
+            answers[questions[i].header] = Array.from(picked).map((idx) => questions[i].options[idx].label).join(", ");
+          }
+        }
+        submitted = answers;
+      };
+      return rawJsx.jsxs("NativeView", {
+        testID: "question-form-card",
+        children: [
+          rawJsx.jsx("NativeView", {
+            testID: "question-form-question-nav",
+            children: questions.map((q, idx) => rawJsx.jsx(NavItem, {
+              index: idx, total: questions.length, header: q.header, onSelect: () => {},
+            }, q.header)),
+          }),
+          ...questions[0].options.map((opt, idx) => rawJsx.jsx(OptionRow, {
+            qIndex: 0, optIndex: idx, option: opt, multiSelect: false, onToggle,
+          }, opt.label)),
+          rawJsx.jsx(FreeFormInput, {
+            qIndex: 0, inputRef, value: "(Recommended) typed",
+            placeholder: questions[0].placeholder, onChange: () => {},
+          }),
+          rawJsx.jsx("NativeDismissButton", {
+            testID: "question-form-dismiss",
+            accessibilityLabel: questions[0].dismissLabel,
+            children: rawJsx.jsx("NativeDismissText", { children: questions[0].dismissLabel }),
+          }),
+          rawJsx.jsx("NativeSubmitButton", { testID: "question-form-primary-action", onPress: onSubmit }),
+        ],
+      });
+    }
+
+    controller = installNative();
+    // Unrelated TextInput outside QuestionFormCard must not be wrapped or altered.
+    const composerInput = rawJsx.jsx(EditingTextInput, {
+      testID: "composer-input",
+      placeholder: "给智能体发消息…",
+      onChangeText: () => {},
+    });
+    expect(composerInput.type).toBe(EditingTextInput);
+
+    await mount(rawJsx.jsxs("NativeView", { children: [
+      rawJsx.jsx(QuestionFormCard, {}),
+      rawJsx.jsx(EditingTextInput, {
+        testID: "outside-input",
+        placeholder: "Optional free-form answer",
+        onChangeText: () => {},
+      }),
+    ] }));
+
+    const tabs = () => renderer!.root.findAllByType("NativeQuestionTab");
+    const tabTexts = () => renderer!.root.findAllByType("NativeTabText").map((n) => n.props.children);
+    const optLabels = () => renderer!.root.findAllByType("NativeOptionLabel").map((n) => n.props.children);
+    const inputs = () => renderer!.root.findAllByType("NativeEditingInput");
+
+    expect(tabTexts()).toEqual(["问题 1", "问题 2"]);
+    expect(tabs().map((n) => n.props.accessibilityLabel)).toEqual(["第 1 / 2 题", "第 2 / 2 题"]);
+    expect(optLabels()).toEqual(["（推荐）#1 Dark theme", "#2 Light theme"]);
+    expect(renderer!.root.findByType("NativeOptionDesc").props.children).toBe("(Recommended) Keeps glare low");
+    expect(renderer!.root.findByType("NativeOptionPreview").props.children).toBe("(Recommended) theme: dark");
+    expect(inputs()[0].props.placeholder).toBe("补充回答（可选）：Which theme do you prefer?");
+    expect(inputs()[0].props.initialValue).toBe("(Recommended) typed");
+    expect(inputs()[1].props.placeholder).toBe("Optional free-form answer");
+    expect(renderer!.root.findByType("NativeDismissButton").props.accessibilityLabel).toBe("关闭");
+    expect(renderer!.root.findByType("NativeDismissText").props.children).toBe("关闭");
+
+    // Selecting option 0 and submitting must still send original header key and option.label.
+    await act(() => renderer!.root.findAllByType("NativeQuestionOption")[0].props.onPress());
+    await act(() => renderer!.root.findByType("NativeSubmitButton").props.onPress());
+    expect(submitted).toEqual({ "Question 1": "(Recommended) #1 Dark theme" });
+    expect(questions[0].header).toBe("Question 1");
+    expect(questions[0].options[0].label).toBe("(Recommended) #1 Dark theme");
+
+    await act(() => controller!.setEnabled(false));
+    expect(tabTexts()).toEqual(["Question 1", "Question 2"]);
+    expect(tabs()[0].props.accessibilityLabel).toBe("Question 1 of 2");
+    expect(optLabels()).toEqual(["(Recommended) #1 Dark theme", "#2 Light theme"]);
+    expect(inputs()[0].props.placeholder).toBe("Optional free-form answer to: Which theme do you prefer?");
+    expect(renderer!.root.findByType("NativeDismissText").props.children).toBe("Dismiss");
+
+    await act(() => controller!.setEnabled(true));
+    expect(tabTexts()).toEqual(["问题 1", "问题 2"]);
+    expect(optLabels()[0]).toBe("（推荐）#1 Dark theme");
+
+    await act(() => controller!.dispose());
+    expect(tabTexts()).toEqual(["Question 1", "Question 2"]);
+    expect(optLabels()[0]).toBe("(Recommended) #1 Dark theme");
+    expect(inputs()[0].props.placeholder).toBe("Optional free-form answer to: Which theme do you prefer?");
+    expect(renderer!.root.findByType("NativeDismissText").props.children).toBe("Dismiss");
+  });
+
   it("leaves chat content, input content and model labels unchanged", async () => {
     controller = installNative();
     await mount(rawJsx.jsxs("NativeView", { children: [

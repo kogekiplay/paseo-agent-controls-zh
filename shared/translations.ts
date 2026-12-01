@@ -430,6 +430,16 @@ export const toolLabels: Readonly<Record<string, string>> = {
   "Write to file": "写入文件",
   "Replace file content": "编辑文件",
   "Multi replace file content": "批量编辑",
+
+  // Timeline notification / agent lifecycle event tool names (modules 3806 & 5601).
+  "Agent finished": "智能体已完成",
+  "Agent errored": "智能体出错",
+  "Agent needs permission": "智能体需要权限",
+  "Agent closed": "智能体已关闭",
+  "Agent message": "智能体消息",
+  "Heartbeat": "心跳",
+  "Message received": "收到消息",
+  "Agent needs attention": "智能体需要关注",
 };
 
 export function translateToolLabel(text: string): string {
@@ -461,4 +471,61 @@ export function translateToolGroupSummary(text: string): string {
   if (!changed) return text;
   return text.slice(0, text.length - text.trimStart().length)
     + tokens.join("") + text.slice(text.trimEnd().length);
+}
+
+function preserveWhitespace(text: string, translated: string): string {
+  const trimmed = text.trim();
+  if (!translated || translated === trimmed) return text;
+  return text.slice(0, text.length - text.trimStart().length)
+    + translated + text.slice(text.trimEnd().length);
+}
+
+export function translateQuestionHeader(text: string): string {
+  const trimmed = text.trim();
+  let match = trimmed.match(/^Question\s+(\d+)\s+of\s+(\d+)$/i);
+  if (match) return preserveWhitespace(text, `第 ${match[1]} / ${match[2]} 题`);
+  match = trimmed.match(/^Question\s+(\d+)$/i);
+  if (match) return preserveWhitespace(text, `问题 ${match[1]}`);
+  return text;
+}
+
+const QUESTION_PLACEHOLDERS: Readonly<Record<string, string>> = {
+  "Type your answer...": "输入你的回答…",
+  "Other...": "其他…",
+};
+
+export function translateQuestionPlaceholder(text: string): string {
+  const trimmed = text.trim();
+  if (Object.hasOwn(QUESTION_PLACEHOLDERS, trimmed)) {
+    return preserveWhitespace(text, QUESTION_PLACEHOLDERS[trimmed]);
+  }
+  let match = trimmed.match(/^Optional free-form answer to:\s*(.+)$/i);
+  if (match) return preserveWhitespace(text, `补充回答（可选）：${match[1]}`);
+  if (/^Optional free-form answer$/i.test(trimmed)) {
+    return preserveWhitespace(text, "补充回答（可选）");
+  }
+  match = trimmed.match(/^Free-form answer to:\s*(.+)$/i);
+  if (match) return preserveWhitespace(text, `补充回答：${match[1]}`);
+  if (/^Free-form answer$/i.test(trimmed)) {
+    return preserveWhitespace(text, "补充回答");
+  }
+  return text;
+}
+
+export function translateQuestionOptionPrefix(text: string): string {
+  return text.replace(/^(\s*)\(Recommended\)\s*/i, "$1（推荐）");
+}
+
+const QUESTION_ACTIONS: Readonly<Record<string, string>> = {
+  "Dismiss": "关闭",
+  "Skip": "跳过",
+  "Cancel": "取消",
+  "Next": "下一步",
+  "Submit": "提交",
+};
+
+export function translateQuestionAction(text: string): string {
+  const trimmed = text.trim();
+  if (!Object.hasOwn(QUESTION_ACTIONS, trimmed)) return text;
+  return preserveWhitespace(text, QUESTION_ACTIONS[trimmed]);
 }
