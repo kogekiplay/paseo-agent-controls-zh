@@ -221,6 +221,7 @@ export const paseoZhOverrides: NestedTranslations = {
         filePathCopiedLabel: "文件路径",
         reloadingAgent: "正在重新加载智能体…",
         reloadedAgent: "已重新加载智能体",
+        reloadedAgentHistoryDiverged: "已重新加载智能体，但提供方的历史记录与此对话不一致，因此未同步",
         failedToReloadAgent: "重新加载智能体失败",
         failedToCloseAgent: "关闭智能体失败",
       },
@@ -934,16 +935,19 @@ export const paseoZhOverrides: NestedTranslations = {
       },
       orchestration: {
         unavailable: "连接到此主机以管理编排",
-        enableTools: {
-          title: "启用 Paseo 工具",
-          hint: "智能体将能管理工作树、其他智能体和计划",
-          accessibilityLabel: "注入 Paseo 工具",
-        },
         systemPrompt: {
           title: "系统提示词",
           hint: "为所有智能体添加系统提示词",
           sheetTitle: "追加系统提示词",
           accessibilityLabel: "追加系统提示词",
+        },
+      },
+      tools: {
+        updateHostForGroups: "更新此主机后，可单独配置各工具组",
+        groups: {
+          changeRequests: {
+            hint: "监控 PR 和 MR 的更新",
+          },
         },
       },
       agents: {

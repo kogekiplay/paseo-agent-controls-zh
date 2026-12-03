@@ -49,6 +49,11 @@ it("translates English labels for subagents, composer controls and Git actions",
       hints: { thinking: "思考模式", model: "切换模型" },
     },
     workspace: {
+      tabs: {
+        toasts: {
+          reloadedAgentHistoryDiverged: "已重新加载智能体，但提供方的历史记录与此对话不一致，因此未同步",
+        },
+      },
       git: {
         actions: {
           commit: { label: "提交" },
@@ -60,7 +65,13 @@ it("translates English labels for subagents, composer controls and Git actions",
       },
     },
     settings: {
-      host: { agentProfiles: { systemPromptLabel: "系统提示词" } },
+      host: {
+        agentProfiles: { systemPromptLabel: "系统提示词" },
+        tools: {
+          updateHostForGroups: "更新此主机后，可单独配置各工具组",
+          groups: { changeRequests: { hint: "监控 PR 和 MR 的更新" } },
+        },
+      },
       providers: { models: { resetShownLabel: "在选择器中显示全部模型" } },
     },
   });
@@ -70,16 +81,16 @@ const appContents = "/Applications/Paseo.app/Contents";
 const appInfo = join(appContents, "Info.plist");
 const bundleDirectory = join(appContents, "Resources/app-dist/_expo/static/js/web");
 const hostVersionMatch = existsSync(appInfo)
-  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18)\.(\d+)<\/string>/)
+  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19)\.(\d+)<\/string>/)
   : undefined;
-const hostSeries = hostVersionMatch?.[1];
-const is0182OrLater = hostSeries === "18" && Number(hostVersionMatch?.[2]) >= 2;
-const bundleFiles = hostSeries && existsSync(bundleDirectory)
+const hostSeries = Number(hostVersionMatch?.[1]);
+const is0182OrLater = hostSeries > 18 || (hostSeries === 18 && Number(hostVersionMatch?.[2]) >= 2);
+const bundleFiles = hostVersionMatch && existsSync(bundleDirectory)
   ? readdirSync(bundleDirectory).filter((file) => /^index-.*\.js$/.test(file))
   : [];
 
 // Only allow missing keys when they were added or removed in a known release.
-const addedIn018 = new Set([
+const addedIn018 = [
   "workspace.git.actions.unavailable.pushUpstreamGone",
   "desktop.updates.status.downloadingProgress",
   "desktop.updates.status.downloadAvailable",
@@ -87,17 +98,26 @@ const addedIn018 = new Set([
   "settings.host.agentProfiles.sectionDescription",
   "settings.host.agentProfiles.systemPromptLabel",
   "settings.host.agentProfiles.systemPromptHint",
-]);
-const removedIn018 = new Set([
+];
+const removedIn018 = [
   "onboarding.setup.steps.phone.tailscale.hint",
   "settings.host.pairDevices.rowHint",
-]);
+];
 const addedIn0182 = [
   "settings.providers.models.shownInfo",
   "settings.providers.models.allShown",
   "settings.providers.models.resetShownLabel",
   "settings.providers.models.shownReset",
   "settings.providers.models.failedToSaveShown",
+];
+const addedIn019 = [
+  "workspace.tabs.toasts.reloadedAgentHistoryDiverged",
+  "settings.host.tools.updateHostForGroups",
+  "settings.host.tools.groups.changeRequests.hint",
+];
+const removedIn019 = [
+  "workspace.scripts.routes.paseo",
+  "pairing.direct.helper",
 ];
 
 type MetroExports = Record<string, unknown>;
@@ -151,9 +171,10 @@ function interpolations(text: string): string[] {
 }
 
 const retainedEnglish = new Set(`
-  ai antigravity anthropic api bitbucket ci claude cli cmd codex cookie ctrl enter esc forgejo
-  gemini git gitea github gitlab html http https intel issue json localhost markdown mcp mr navigator
-  npm openai paseo pr qr rosetta shell ssh ssl tailnet tailscale tcp tls tokens ultra ultracode url vim vpn
+  acp ai android antigravity anthropic api bitbucket ci claude cli cmd codex cookie cpu ctrl enter esc forgejo
+  gemini git gitea github gitlab html http https hub intel ios issue json liberapay localhost markdown mcp mr navigator
+  npm openai paseo patreon paypal polar pr px qr rosetta shell ssh ssl tailnet tailscale tcp tls tokens ultra ultracode
+  uri url vim vpn
 `.trim().split(/\s+/));
 
 function englishWords(text: string): string[] {
@@ -161,22 +182,24 @@ function englishWords(text: string): string[] {
   const copy = text
     .replace(/\{\{[^{}]+\}\}|`[^`]*`|\$[A-Z_]+/g, "")
     .toLowerCase()
-    .replace(/\b(?:app store|apple silicon|google play|owner\/slug|requestpermission|test plan|web notification api)\b|设计\s*token\b/g, "");
+    .replace(/\b(?:app store|apple silicon|buy me a coffee|google play|ko-fi|open collective|owner\/slug|requestpermission|test plan|web notification api)\b|设计\s*token\b/g, "");
   return (copy.match(/[a-z]+/g) ?? []).filter((word) => !retainedEnglish.has(word));
 }
 
-it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x and 0.18.x keys and interpolation tokens", () => {
+it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x, 0.18.x and 0.19.x keys and interpolation tokens", () => {
   const host = loadHostDictionary();
-  const allowedMissing = new Set(hostSeries === "17" ? addedIn018 : removedIn018);
-  if (is0182OrLater) allowedMissing.add("workspace.tabs.toasts.filePathCopiedLabel");
-  else for (const path of addedIn0182) allowedMissing.add(path);
+  const allowedMissing = new Set([
+    ...(hostSeries < 18 ? addedIn018 : removedIn018),
+    ...(is0182OrLater ? ["workspace.tabs.toasts.filePathCopiedLabel"] : addedIn0182),
+    ...(hostSeries < 19 ? addedIn019 : removedIn019),
+  ]);
   for (const [path, translation] of entries(paseoZhOverrides)) {
     const original = lookup(host, path);
     if (original === undefined && allowedMissing.has(path)) continue;
     expect(typeof original, path).toBe("string");
     const hostText = original as string;
     expect(interpolations(translation), path).toEqual(interpolations(hostText));
-    if (hostSeries === "18") {
+    if (hostSeries >= 18) {
       const remainingWords = new Set(englishWords(translation));
       expect(
         englishWords(hostText).some((word) => !remainingWords.has(word)),

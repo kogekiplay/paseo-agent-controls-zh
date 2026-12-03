@@ -22,11 +22,13 @@ function hostNamespace(module: Record<string, unknown>) {
 it.skipIf(!bundlePath).each([
   ["0.15", "ios"], ["0.15", "android"], ["0.16", "ios"], ["0.16", "android"],
   ["0.17", "ios"], ["0.17", "android"], ["0.18", "ios"], ["0.18", "android"],
+  ["0.19", "ios"], ["0.19", "android"],
 ])(
   "executes the daemon-compiled bundle with Paseo %s's %s host boundary",
   async (version, platform) => {
-    const usesItems = version === "0.16" || version === "0.17" || version === "0.18";
-    const usesModern = version === "0.17" || version === "0.18";
+    const usesItems = version === "0.16" || version === "0.17" || version === "0.18" || version === "0.19";
+    const usesModern = version === "0.17" || version === "0.18" || version === "0.19";
+    const usesToolTimeline = version === "0.18" || version === "0.19";
     const originalJsx = jsx.jsx;
     const originalCreate = rawReact.createElement;
     const originalUseContext = rawReact.useContext;
@@ -260,23 +262,23 @@ it.skipIf(!bundlePath).each([
             testID: "subagents-track-row-facts-ag-1",
             children: "Gemini 4 Neon · High · Full access · 258k / 1m tokens (25%)",
           })
-          : null, version === "0.18"
+          : null, usesToolTimeline
           ? jsx.jsx("NativePaneSubtitle", {
             testID: "agent-pane-subtitle",
             children: "Claude Opus 4.5 · Low · Accept edits · 50k / 200k tokens (25%)",
           })
-          : null, version === "0.18"
+          : null, usesToolTimeline
           ? jsx.jsx("NativeToolBadge", {
             testID: "tool-call-badge",
             label: "Read",
             secondaryLabel: "src/pages/Example.tsx",
           })
-          : null, version === "0.18"
+          : null, usesToolTimeline
           ? jsx.jsx("NativeTurnSummary", {
             testID: "turn-summary",
             label: "运行了 1 个命令, 读取了 1 个文件, 并 checked agent",
           })
-          : null, version === "0.18"
+          : null, usesToolTimeline
           ? jsx.jsx(QuestionCard, {})
           : null] }));
       });
@@ -286,7 +288,7 @@ it.skipIf(!bundlePath).each([
         expect(app!.root.findByType("NativeFactsRow").props.children)
           .toBe("Gemini 4 Neon · 高 · 完全访问 · 258k / 1m tokens (25%)");
       }
-      if (version === "0.18") {
+      if (usesToolTimeline) {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · 低 · 自动接受编辑 · 50k / 200k tokens (25%)");
         expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({
@@ -357,7 +359,7 @@ it.skipIf(!bundlePath).each([
         expect(app!.root.findByType("NativeFactsRow").props.children)
           .toBe("Gemini 4 Neon · High · Full access · 258k / 1m tokens (25%)");
       }
-      if (version === "0.18") {
+      if (usesToolTimeline) {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · Low · Accept edits · 50k / 200k tokens (25%)");
         expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({
@@ -389,7 +391,7 @@ it.skipIf(!bundlePath).each([
         expect(app!.root.findByType("NativeFactsRow").props.children)
           .toBe("Gemini 4 Neon · 高 · 完全访问 · 258k / 1m tokens (25%)");
       }
-      if (version === "0.18") {
+      if (usesToolTimeline) {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · 低 · 自动接受编辑 · 50k / 200k tokens (25%)");
         expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({
@@ -411,7 +413,7 @@ it.skipIf(!bundlePath).each([
         expect(app!.root.findByType("NativeFactsRow").props.children)
           .toBe("Gemini 4 Neon · High · Full access · 258k / 1m tokens (25%)");
       }
-      if (version === "0.18") {
+      if (usesToolTimeline) {
         expect(app!.root.findByType("NativePaneSubtitle").props.children)
           .toBe("Claude Opus 4.5 · Low · Accept edits · 50k / 200k tokens (25%)");
         expect(app!.root.findByType("NativeToolBadge").props).toMatchObject({

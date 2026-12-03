@@ -67,11 +67,13 @@ export interface TranslationController {
 
 const CONTROLS = [
   '[data-testid="agent-thinking-selector"]',
-  '[data-testid="agent-controls-thinking"]',
+  '[data-testid^="agent-controls-thinking"]',
   '[data-testid="mode-control"]',
   '[data-testid^="agent-feature-"]',
   '[data-testid="agent-controls-features"]',
   '[data-testid="agent-controls-settings-list"]',
+  '[data-testid="agent-controls-select-page"]',
+  '[data-testid="agent-controls-select-search"]',
   '[data-testid="agent-features-sheet"]',
 ].join(",");
 // This is text inside the model trigger, not the owner of a thinking menu.
@@ -93,11 +95,13 @@ const DOUBLE_BOLT_VIEW_BOX = `${-BOLT_OFFSET} 0 ${BOLT_SIZE + BOLT_OFFSET} ${BOL
 const SURFACES = `${CONTROLS},${FOLDED_THINKING},${FACTS},${TOOL_SURFACES},${QUESTION_CARD},${MENUS},${TOOLTIP}`;
 const PROVIDER_SIGNALS = '[data-testid^="workspace-tab-agent_"],[data-testid="combined-model-selector"],[data-testid="agent-controls-model"]';
 const EXCLUDED = 'input,textarea,[contenteditable="true"],pre,code,script,style,svg';
+const SEARCH_INPUTS = new Set(["mode-search-input", "agent-controls-select-search"]);
+const SKIP_IN_WALK = '[data-testid="agent-controls-model"],[data-testid="model-profiles-section"],[data-testid="model-picker-rail-profiles"]';
 const QUESTION_OPTION_EXCLUDED = `${EXCLUDED},[data-testid="question-form-option-description"],[data-testid="question-form-option-preview"]`;
 const ATTRIBUTES = ["aria-label", "title", "placeholder"] as const;
 const OWNER = Symbol.for("paseo.agent-controls-zh.cleanup");
 const STORAGE = "paseo.agent-controls-zh.enabled";
-const THINKING = `[data-testid="agent-thinking-selector"],[data-testid="agent-controls-thinking"],${FOLDED_THINKING}`;
+const THINKING = `[data-testid="agent-thinking-selector"],[data-testid^="agent-controls-thinking"],${FOLDED_THINKING}`;
 interface Change { original: string; translated: string }
 interface TooltipOwnership { id: string; trigger: Element; context: TranslationContext }
 
@@ -312,9 +316,16 @@ export function install(
     const targets = [primary];
     const last = labelChildren.length >= 2 ? labelChildren[labelChildren.length - 1] : null;
     const shimmerChildren = elementChildren(last);
-    // Web shimmer overlay (tt) wraps [shimmerLabel, secondaryOrSpacer];
-    // secondaryLabel (et) is a leaf Text node with no element children.
-    if (shimmerChildren.length >= 1) targets.push(shimmerChildren[0]);
+    // Web shimmer overlay wraps [shimmerLabel, secondaryOrSpacer] directly (0.18)
+    // or inside nested Views under data-testid="label-shimmer" (0.19);
+    // secondaryLabel is a leaf Text node with no element children.
+    if (shimmerChildren.length >= 1) {
+      let shimmerTarget = shimmerChildren[0];
+      while (elementChildren(shimmerTarget).length > 0) {
+        shimmerTarget = elementChildren(shimmerTarget)[0];
+      }
+      targets.push(shimmerTarget);
+    }
     return targets;
   }
   function toolSheetTitleElement(closeButton: Element): Element | null {
@@ -409,11 +420,20 @@ export function install(
     if (node instanceof Element) {
       if (node.matches(EXCLUDED)) {
         // Translate the search placeholder, while keeping the user's typed value.
-        if (node.getAttribute("data-testid") === "mode-search-input") translateAttributes(node, context);
+        if (SEARCH_INPUTS.has(node.getAttribute("data-testid") ?? "")
+          || !!node.closest('[data-testid="agent-controls-select-search"]')) {
+          translateAttributes(node, context);
+        }
         return;
       }
-      const control = controlsOf(node);
-      if (control) context = contextOf(control);
+      if (node.matches(SKIP_IN_WALK)) return;
+      if (node.matches(CONTROLS)) context = contextOf(node);
+      // Paseo 0.19's AgentSheetHome renders the thinking slider header as a sibling
+      // of SteppedSlider[data-testid="agent-controls-thinking"] inside an unnamed card.
+      if (!context.thinking && !node.getAttribute("data-testid")
+        && elementChildren(node).some((child) => child.getAttribute("data-testid") === "agent-controls-thinking")) {
+        context = { ...context, thinking: true };
+      }
       translateAttributes(node, context);
     }
     for (const child of Array.from(node.childNodes)) walk(child, context);

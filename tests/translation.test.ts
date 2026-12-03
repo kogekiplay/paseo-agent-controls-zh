@@ -532,6 +532,25 @@ describe("scoped host controls", () => {
           </button>
         </div>
       </div>
+      <div id="badge-shimmer-nested" data-testid="tool-call-badge">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div>
+              <span class="primary">Read</span>
+              <span class="secondary">Read</span>
+              <div data-testid="label-shimmer">
+                <div class="shimmer-mask">
+                  <div class="shimmer-row">
+                    <span class="shimmer-primary">Read</span>
+                    <span class="shimmer-secondary">Read</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
       <div id="badge-shimmer-no-secondary" data-testid="tool-call-badge">
         <div>
           <button>
@@ -584,6 +603,11 @@ describe("scoped host controls", () => {
     expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("读取");
     expect(query("#badge-shimmer .shimmer-secondary").textContent).toBe("Read");
 
+    expect(query("#badge-shimmer-nested .primary").textContent).toBe("读取");
+    expect(query("#badge-shimmer-nested .secondary").textContent).toBe("Read");
+    expect(query("#badge-shimmer-nested .shimmer-primary").textContent).toBe("读取");
+    expect(query("#badge-shimmer-nested .shimmer-secondary").textContent).toBe("Read");
+
     expect(query("#badge-shimmer-no-secondary .primary").textContent).toBe("搜索");
     expect(query("#badge-shimmer-no-secondary .shimmer-primary").textContent).toBe("搜索");
 
@@ -600,6 +624,7 @@ describe("scoped host controls", () => {
     controller.setEnabled(false);
     expect(query("#badge-file .primary").textContent).toBe("Read");
     expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("Read");
+    expect(query("#badge-shimmer-nested .shimmer-primary").textContent).toBe("Read");
     expect(query("#tool-sheet .sheet-title").textContent).toBe("Read");
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
     expect(query("#turn-summary .summary-label").textContent)
@@ -616,6 +641,7 @@ describe("scoped host controls", () => {
     expect(query("#badge-file .primary").textContent).toBe("Read");
     expect(query("#badge-shimmer .primary").textContent).toBe("Read");
     expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("Read");
+    expect(query("#badge-shimmer-nested .shimmer-primary").textContent).toBe("Read");
     expect(query("#tool-sheet .sheet-title").textContent).toBe("Read");
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
     expect(query("#turn-summary .summary-label").textContent)
@@ -686,6 +712,68 @@ describe("scoped host controls", () => {
     expect(query("#opt-1 .opt-label").textContent).toBe("(Recommended) #1 Dark theme");
     expect(qInput.placeholder).toBe("Optional free-form answer to: Which theme?");
     expect(query('[data-testid="question-form-dismiss"]').textContent).toBe("Dismiss");
+  });
+
+  it("translates Paseo 0.19 compact settings drawer slider, select subpage and search dock without touching model or profile names", () => {
+    document.body.innerHTML = `
+      <div data-testid="agent-controls-model-sheet" role="dialog">
+        <div data-testid="agent-controls-settings-list">
+          <div class="top-card">
+            <div data-testid="model-profiles-section"><span class="profile-name">Fast</span></div>
+            <button data-testid="agent-controls-model" aria-label="Selected model: Claude Opus 4.5">
+              <span class="model-summary">Auto</span>
+            </button>
+          </div>
+          <div class="slider-card">
+            <div class="slider-header">
+              <span class="slider-title">Thinking</span>
+              <span class="slider-value">Low</span>
+            </div>
+            <div data-testid="agent-controls-thinking" aria-label="Thinking">
+              <button data-testid="agent-controls-thinking-max">Max</button>
+            </div>
+          </div>
+          <div data-testid="mode-control">
+            <button data-testid="mode-option-full">Full access</button>
+          </div>
+        </div>
+        <div data-testid="agent-controls-select-page">
+          <button data-testid="agent-controls-thinking-low">Low</button>
+          <button data-testid="mode-option-accept">Accept edits</button>
+        </div>
+        <div data-testid="agent-controls-select-search">
+          <input id="sheet-search" placeholder="搜索 modes..." value="Plan" />
+        </div>
+      </div>`;
+
+    controller = install(true);
+    expect(query(".profile-name").textContent).toBe("Fast");
+    expect(query(".model-summary").textContent).toBe("Auto");
+    expect(query(".slider-title").textContent).toBe("思考强度");
+    expect(query(".slider-value").textContent).toBe("低");
+    expect(query('[data-testid="agent-controls-thinking-max"]').textContent).toBe("最高");
+    expect(query('[data-testid="mode-option-full"]').textContent).toBe("完全访问");
+    expect(query('[data-testid="agent-controls-thinking-low"]').textContent).toBe("低");
+    expect(query('[data-testid="mode-option-accept"]').textContent).toBe("自动接受编辑");
+    const search = query("#sheet-search") as HTMLInputElement;
+    expect(search.placeholder).toBe("搜索模式…");
+    expect(search.value).toBe("Plan");
+
+    controller.setEnabled(false);
+    expect(query(".slider-value").textContent).toBe("Low");
+    expect(query('[data-testid="agent-controls-thinking-low"]').textContent).toBe("Low");
+    expect(query('[data-testid="mode-option-accept"]').textContent).toBe("Accept edits");
+    expect(search.placeholder).toBe("搜索 modes...");
+
+    controller.setEnabled(true);
+    expect(query(".slider-value").textContent).toBe("低");
+    expect(query('[data-testid="agent-controls-thinking-low"]').textContent).toBe("低");
+    expect(search.placeholder).toBe("搜索模式…");
+
+    controller.dispose();
+    expect(query(".slider-value").textContent).toBe("Low");
+    expect(query('[data-testid="agent-controls-thinking-low"]').textContent).toBe("Low");
+    expect(search.placeholder).toBe("搜索 modes...");
   });
 
   it("keeps menus translated through backdrop clicks, Escape and exit animations", async () => {
