@@ -841,6 +841,10 @@ describe("native render adapter", () => {
         testID: "tool-call-group",
         label: "读取了 2 个文件 和 sent message ×2",
       }),
+      rawJsx.jsx(ExpandableBadge, {
+        testID: "turn-summary",
+        label: "运行了 1 个命令, 读取了 1 个文件, 并 checked agent",
+      }),
       rawJsx.jsx(SheetHeaderView, {
         closeTestID: "tool-call-group-sheet-close",
         header: { title: "Created agent", titleTestID: "tool-call-group-sheet-summary" },
@@ -859,6 +863,7 @@ describe("native render adapter", () => {
     expect(badges()[2].props).toMatchObject({ label: "mcp__custom__tool", secondaryLabel: "args" });
     expect(headers()[0].props.header).toEqual({ title: "读取", leading: "icon" });
     expect(badges()[3].props.label).toBe("读取了 2 个文件 和 已发送消息 ×2");
+    expect(badges()[4].props.label).toBe("运行了 1 个命令, 读取了 1 个文件, 并 已查看智能体");
     expect(headers()[1].props.header).toEqual({
       title: "已创建智能体",
       titleTestID: "tool-call-group-sheet-summary",
@@ -872,16 +877,19 @@ describe("native render adapter", () => {
     });
     expect(headers()[0].props.header).toEqual({ title: "Read", leading: "icon" });
     expect(badges()[3].props.label).toBe("读取了 2 个文件 和 sent message ×2");
+    expect(badges()[4].props.label).toBe("运行了 1 个命令, 读取了 1 个文件, 并 checked agent");
     expect(headers()[1].props.header.title).toBe("Created agent");
 
     await act(() => controller!.setEnabled(true));
     expect(badges()[0].props.label).toBe("读取");
+    expect(badges()[4].props.label).toBe("运行了 1 个命令, 读取了 1 个文件, 并 已查看智能体");
     expect(headers()[0].props.header.title).toBe("读取");
 
     await act(() => controller!.dispose());
     expect(badges()[0].props.label).toBe("Read");
     expect(headers()[0].props.header.title).toBe("Read");
     expect(badges()[3].props.label).toBe("读取了 2 个文件 和 sent message ×2");
+    expect(badges()[4].props.label).toBe("运行了 1 个命令, 读取了 1 个文件, 并 checked agent");
   });
 
   it("translates native QuestionFormCard display elements while preserving submitted header keys and option values", async () => {

@@ -451,7 +451,7 @@ export function translateToolLabel(text: string): string {
     + translated + text.slice(text.trimEnd().length);
 }
 
-const TOOL_GROUP_DELIMITERS = /(,\s*(?:和|and)\s+|\s+(?:和|and)\s+|,\s*)/;
+const TOOL_GROUP_DELIMITERS = /([,，]\s*(?:并|和|and)\s+|\s+(?:并|和|and)\s+|[,，]\s*)/;
 const TOOL_GROUP_ITEM = /^(.+?)(\s*\u00d7\d+)?$/;
 
 export function translateToolGroupSummary(text: string): string {

@@ -72,7 +72,8 @@ function isToolBadge(props: Props): boolean {
   return props.testID === "tool-call-badge" && typeof props.label === "string";
 }
 function isToolGroupBadge(props: Props): boolean {
-  return props.testID === "tool-call-group" && typeof props.label === "string";
+  return (props.testID === "tool-call-group" || props.testID === "turn-summary")
+    && typeof props.label === "string";
 }
 function isToolSheetHeader(props: Props): boolean {
   return props.closeTestID === "tool-call-sheet-close"

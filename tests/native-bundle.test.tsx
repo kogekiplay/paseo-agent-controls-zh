@@ -272,6 +272,11 @@ it.skipIf(!bundlePath).each([
             secondaryLabel: "src/pages/Example.tsx",
           })
           : null, version === "0.18"
+          ? jsx.jsx("NativeTurnSummary", {
+            testID: "turn-summary",
+            label: "运行了 1 个命令, 读取了 1 个文件, 并 checked agent",
+          })
+          : null, version === "0.18"
           ? jsx.jsx(QuestionCard, {})
           : null] }));
       });
@@ -288,6 +293,8 @@ it.skipIf(!bundlePath).each([
           label: "读取",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeTurnSummary").props.label)
+          .toBe("运行了 1 个命令, 读取了 1 个文件, 并 已查看智能体");
         expect(app!.root.findByType("NativeQuestionTab").props.accessibilityLabel).toBe("第 1 / 2 题");
         expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("问题 1");
         expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("（推荐）#1 Dark theme");
@@ -357,6 +364,8 @@ it.skipIf(!bundlePath).each([
           label: "Read",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeTurnSummary").props.label)
+          .toBe("运行了 1 个命令, 读取了 1 个文件, 并 checked agent");
         expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("Question 1");
         expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("(Recommended) #1 Dark theme");
         expect(app!.root.findByType("NativeQuestionInput").props.placeholder)
@@ -387,6 +396,8 @@ it.skipIf(!bundlePath).each([
           label: "读取",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeTurnSummary").props.label)
+          .toBe("运行了 1 个命令, 读取了 1 个文件, 并 已查看智能体");
         expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("问题 1");
         expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("（推荐）#1 Dark theme");
       }
@@ -407,6 +418,8 @@ it.skipIf(!bundlePath).each([
           label: "Read",
           secondaryLabel: "src/pages/Example.tsx",
         });
+        expect(app!.root.findByType("NativeTurnSummary").props.label)
+          .toBe("运行了 1 个命令, 读取了 1 个文件, 并 checked agent");
         expect(app!.root.findByType("NativeQuestionTabText").props.children).toBe("Question 1");
         expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("(Recommended) #1 Dark theme");
         expect(app!.root.findByType("NativeQuestionInput").props.placeholder)

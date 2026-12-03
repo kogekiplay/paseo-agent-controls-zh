@@ -79,7 +79,7 @@ const FOLDED_THINKING = '[data-testid="combined-model-selector-thinking-label"]'
 const SUBAGENT_FACTS_PREFIX = "subagents-track-row-facts-";
 const FACTS = `[data-testid^="${SUBAGENT_FACTS_PREFIX}"],[data-testid="agent-pane-subtitle"]`;
 const TOOL_BADGE = '[data-testid="tool-call-badge"]';
-const TOOL_GROUP = '[data-testid="tool-call-group"]';
+const TOOL_GROUP = '[data-testid="tool-call-group"],[data-testid="turn-summary"]';
 const TOOL_SHEET_CLOSE = '[data-testid="tool-call-sheet-close"]';
 const TOOL_GROUP_SUMMARY = '[data-testid="tool-call-group-sheet-summary"]';
 const TOOL_SURFACES = `${TOOL_BADGE},${TOOL_GROUP},${TOOL_SHEET_CLOSE},${TOOL_GROUP_SUMMARY}`;

@@ -192,7 +192,14 @@ describe("UI phrase dictionary", () => {
 
     // Tool-call group summary Paseo completed fragments.
     expect(translateToolGroupSummary("Created agent")).toBe("已创建智能体");
+    expect(translateToolGroupSummary("Checked agent")).toBe("已查看智能体");
     expect(translateToolGroupSummary("Sent message ×2")).toBe("已发送消息 ×2");
+    expect(translateToolGroupSummary("读取了 1 个文件 并 checked agent"))
+      .toBe("读取了 1 个文件 并 已查看智能体");
+    expect(translateToolGroupSummary("运行了 1 个命令, 读取了 1 个文件, 并 checked agent"))
+      .toBe("运行了 1 个命令, 读取了 1 个文件, 并 已查看智能体");
+    expect(translateToolGroupSummary("运行了 1 个命令，读取了 1 个文件，并 checked agent ×2"))
+      .toBe("运行了 1 个命令，读取了 1 个文件，并 已查看智能体 ×2");
     expect(translateToolGroupSummary("读取了 2 个文件 和 checked agent"))
       .toBe("读取了 2 个文件 和 已查看智能体");
     expect(translateToolGroupSummary("编辑了 1 个文件, created agent, 和 listed agents ×3"))
@@ -556,6 +563,15 @@ describe("scoped host controls", () => {
         </div>
         <div class="group-details"><span>Created agent</span></div>
       </div>
+      <div id="turn-summary" data-testid="turn-summary">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div><span class="summary-label">运行了 1 个命令，读取了 1 个文件，并 checked agent</span></div>
+          </button>
+        </div>
+        <div class="summary-details"><span>Checked agent</span></div>
+      </div>
       <span data-testid="tool-call-group-sheet-summary">Created agent ×2</span>`;
 
     controller = install(true);
@@ -576,6 +592,9 @@ describe("scoped host controls", () => {
 
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 已查看智能体");
     expect(query("#tool-group .group-details").textContent).toBe("Created agent");
+    expect(query("#turn-summary .summary-label").textContent)
+      .toBe("运行了 1 个命令，读取了 1 个文件，并 已查看智能体");
+    expect(query("#turn-summary .summary-details").textContent).toBe("Checked agent");
     expect(query('[data-testid="tool-call-group-sheet-summary"]').textContent).toBe("已创建智能体 ×2");
 
     controller.setEnabled(false);
@@ -583,11 +602,15 @@ describe("scoped host controls", () => {
     expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("Read");
     expect(query("#tool-sheet .sheet-title").textContent).toBe("Read");
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
+    expect(query("#turn-summary .summary-label").textContent)
+      .toBe("运行了 1 个命令，读取了 1 个文件，并 checked agent");
     expect(query('[data-testid="tool-call-group-sheet-summary"]').textContent).toBe("Created agent ×2");
 
     controller.setEnabled(true);
     expect(query("#badge-file .primary").textContent).toBe("读取");
     expect(query("#tool-sheet .sheet-title").textContent).toBe("读取");
+    expect(query("#turn-summary .summary-label").textContent)
+      .toBe("运行了 1 个命令，读取了 1 个文件，并 已查看智能体");
 
     controller.dispose();
     expect(query("#badge-file .primary").textContent).toBe("Read");
@@ -595,6 +618,8 @@ describe("scoped host controls", () => {
     expect(query("#badge-shimmer .shimmer-primary").textContent).toBe("Read");
     expect(query("#tool-sheet .sheet-title").textContent).toBe("Read");
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
+    expect(query("#turn-summary .summary-label").textContent)
+      .toBe("运行了 1 个命令，读取了 1 个文件，并 checked agent");
   });
 
   it("translates web question form cards without modifying question copy, descriptions, previews or user input", () => {
