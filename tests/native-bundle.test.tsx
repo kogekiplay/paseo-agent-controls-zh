@@ -22,13 +22,14 @@ function hostNamespace(module: Record<string, unknown>) {
 it.skipIf(!bundlePath).each([
   ["0.15", "ios"], ["0.15", "android"], ["0.16", "ios"], ["0.16", "android"],
   ["0.17", "ios"], ["0.17", "android"], ["0.18", "ios"], ["0.18", "android"],
-  ["0.19", "ios"], ["0.19", "android"],
+  ["0.19", "ios"], ["0.19", "android"], ["0.20", "ios"], ["0.20", "android"],
 ])(
   "executes the daemon-compiled bundle with Paseo %s's %s host boundary",
   async (version, platform) => {
-    const usesItems = version === "0.16" || version === "0.17" || version === "0.18" || version === "0.19";
-    const usesModern = version === "0.17" || version === "0.18" || version === "0.19";
-    const usesToolTimeline = version === "0.18" || version === "0.19";
+    const usesItems = version !== "0.15";
+    const usesModern = version === "0.17" || version === "0.18" || version === "0.19" || version === "0.20";
+    const usesToolTimeline = version === "0.18" || version === "0.19" || version === "0.20";
+    const usesAsyncLocale = version === "0.20";
     const originalJsx = jsx.jsx;
     const originalCreate = rawReact.createElement;
     const originalUseContext = rawReact.useContext;
@@ -66,16 +67,31 @@ it.skipIf(!bundlePath).each([
       expect(rawReact.useContext).not.toBe(originalUseContext);
       expect(commands).toHaveLength(1);
       const I18nContext = rawReact.createContext(null);
-      const zhBundle: Record<string, any> = {
+      let zhBundle: Record<string, any> | undefined = usesAsyncLocale ? undefined : {
         subagents: { title: "Subagents", pillLabelOne: "1 个 subagent", pillLabelMany: "{{count}}个subagent" },
       };
       const i18nListeners = new Map<string, Set<(...args: unknown[]) => void>>();
+      const storeListeners = new Map<string, Set<(...args: unknown[]) => void>>();
       const mockI18n = {
         language: "zh-CN",
         resolvedLanguage: "zh-CN",
+        store: {
+          on: (event: string, listener: (...args: unknown[]) => void) => {
+            let set = storeListeners.get(event);
+            if (!set) { set = new Set(); storeListeners.set(event, set); }
+            set.add(listener);
+          },
+          off: (event: string, listener: (...args: unknown[]) => void) => {
+            storeListeners.get(event)?.delete(listener);
+          },
+          emit: (event: string, ...args: unknown[]) => {
+            for (const listener of Array.from(storeListeners.get(event) ?? [])) listener(...args);
+          },
+        },
         getResourceBundle: (lng: string, ns: string) => (lng === "zh-CN" && ns === "translation" ? zhBundle : undefined),
         addResourceBundle: (lng: string, ns: string, patch: Record<string, any>) => {
           if (lng !== "zh-CN" || ns !== "translation") return;
+          zhBundle ??= {};
           for (const [k, v] of Object.entries(patch)) {
             if (v && typeof v === "object" && !Array.isArray(v)) {
               zhBundle[k] = { ...(zhBundle[k] ?? {}), ...v };
@@ -83,6 +99,7 @@ it.skipIf(!bundlePath).each([
               zhBundle[k] = v;
             }
           }
+          mockI18n.store.emit("added", lng, ns, patch);
         },
         on: (event: string, listener: (...args: unknown[]) => void) => {
           let set = i18nListeners.get(event);
@@ -105,7 +122,7 @@ it.skipIf(!bundlePath).each([
           return () => ctx!.i18n.off("languageChanged", onChange);
         }, [ctx]);
         rawReact.useSyncExternalStore(subscribe, () => rev.current, () => rev.current);
-        const text = String(zhBundle.subagents.pillLabelMany).replace("{{count}}", "2");
+        const text = String(zhBundle?.subagents?.pillLabelMany ?? "{{count}} subagents").replace("{{count}}", "2");
         return jsx.jsx("NativeSubagentPill", { children: text });
       }
       function ThinkingControl(props: Record<string, unknown>) {
@@ -282,6 +299,16 @@ it.skipIf(!bundlePath).each([
           ? jsx.jsx(QuestionCard, {})
           : null] }));
       });
+      if (usesAsyncLocale) {
+        expect(app!.root.findByType("NativeSubagentPill").props.children).toBe("2 subagents");
+        await act(async () => {
+          mockI18n.addResourceBundle("zh-CN", "translation", {
+            subagents: { title: "Subagents", pillLabelOne: "1 个 subagent", pillLabelMany: "{{count}}个subagent" },
+          });
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      }
       if (usesModern) {
         expect(rawReact.useContext).toBe(originalUseContext);
         expect(app!.root.findByType("NativeSubagentPill").props.children).toBe("2 个子智能体");

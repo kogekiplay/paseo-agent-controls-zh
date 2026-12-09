@@ -8,9 +8,15 @@ type Module = Record<PropertyKey, unknown>;
 type MutableTree = Record<string, unknown>;
 type UseContextFn = (...args: unknown[]) => unknown;
 
+interface I18nStore {
+  on(event: string, listener: (...args: unknown[]) => void): unknown;
+  off(event: string, listener: (...args: unknown[]) => void): unknown;
+}
+
 interface I18nInstance {
   language?: string;
   resolvedLanguage?: string;
+  store?: unknown;
   getResourceBundle(lng: string, ns: string): unknown;
   addResourceBundle(
     lng: string,
@@ -41,6 +47,12 @@ function moduleWith(value: unknown, key: string): Module | null {
     value = value.default;
   }
   return null;
+}
+
+function isI18nStore(value: unknown): value is I18nStore {
+  return record(value)
+    && typeof value.on === "function"
+    && typeof value.off === "function";
 }
 
 function isI18nInstance(value: unknown): value is I18nInstance {
@@ -130,7 +142,7 @@ export function installI18n(
   let instance: I18nInstance | null = null;
   let originals: MutableTree = {};
   let applied = false;
-  let emitting = false;
+  let mutating = false;
   let scheduled = false;
   const listeners = new Set<() => void>();
 
@@ -143,32 +155,38 @@ export function installI18n(
   };
 
   function emitRefresh(i18n: I18nInstance) {
-    if (!isTargetLanguage(i18n) || emitting) return;
-    emitting = true;
-    try {
-      i18n.emit("languageChanged", i18n.language ?? TARGET_LANG);
-    } finally {
-      emitting = false;
-    }
+    if (!isTargetLanguage(i18n)) return;
+    i18n.emit("languageChanged", i18n.language ?? TARGET_LANG);
   }
 
   function applyOverrides(i18n: I18nInstance) {
+    if (mutating) return;
     const bundle = i18n.getResourceBundle(TARGET_LANG, TARGET_NS);
     if (!record(bundle) || Object.keys(bundle).length === 0) return;
     const patch = buildPatch(overrides, bundle, originals);
     if (!patch) return;
-    i18n.addResourceBundle(TARGET_LANG, TARGET_NS, patch, true, true);
-    applied = true;
-    emitRefresh(i18n);
+    mutating = true;
+    try {
+      i18n.addResourceBundle(TARGET_LANG, TARGET_NS, patch, true, true);
+      applied = true;
+      emitRefresh(i18n);
+    } finally {
+      mutating = false;
+    }
   }
 
   function restoreOverrides(i18n: I18nInstance) {
-    if (!applied || Object.keys(originals).length === 0) return;
+    if (mutating || !applied || Object.keys(originals).length === 0) return;
     const bundle = i18n.getResourceBundle(TARGET_LANG, TARGET_NS);
     if (!record(bundle)) return;
-    i18n.addResourceBundle(TARGET_LANG, TARGET_NS, originals, true, true);
-    applied = false;
-    emitRefresh(i18n);
+    mutating = true;
+    try {
+      i18n.addResourceBundle(TARGET_LANG, TARGET_NS, originals, true, true);
+      applied = false;
+      emitRefresh(i18n);
+    } finally {
+      mutating = false;
+    }
   }
 
   function scheduleApply() {
@@ -181,7 +199,14 @@ export function installI18n(
   }
 
   function onI18nEvent() {
-    if (disposed || emitting || !enabled || !instance) return;
+    if (disposed || mutating || !enabled || !instance) return;
+    scheduleApply();
+  }
+
+  function onStoreAdded(lng?: unknown, ns?: unknown) {
+    if (disposed || mutating || !enabled || !instance) return;
+    if (lng !== undefined && lng !== TARGET_LANG) return;
+    if (ns !== undefined && ns !== TARGET_NS) return;
     scheduleApply();
   }
 
@@ -197,6 +222,7 @@ export function installI18n(
     restoreUseContext();
     captured.on("loaded", onI18nEvent);
     captured.on("languageChanged", onI18nEvent);
+    if (isI18nStore(captured.store)) captured.store.on("added", onStoreAdded);
     scheduleApply();
   }
 
@@ -220,6 +246,7 @@ export function installI18n(
       const current = instance;
       current.off("loaded", onI18nEvent);
       current.off("languageChanged", onI18nEvent);
+      if (isI18nStore(current.store)) current.store.off("added", onStoreAdded);
       restoreOverrides(current);
       instance = null;
     }

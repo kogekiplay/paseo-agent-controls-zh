@@ -26,8 +26,9 @@ it("contains only valid nested keys and non-empty translations", () => {
   expect(Array.from(entries(paseoZhOverrides))).not.toHaveLength(0);
 });
 
-it("translates English labels for subagents, composer controls and Git actions", () => {
+it("translates English labels on key Paseo surfaces", () => {
   expect(paseoZhOverrides).toMatchObject({
+    shell: { commandCenter: { agent: "智能体" } },
     subagents: {
       title: "子智能体",
       pillLabelOne: "1 个子智能体",
@@ -64,6 +65,10 @@ it("translates English labels for subagents, composer controls and Git actions",
         },
       },
     },
+    workspaceSwitcher: {
+      title: "最近的工作区",
+      empty: "暂无最近使用的工作区",
+    },
     settings: {
       host: {
         agentProfiles: { systemPromptLabel: "系统提示词" },
@@ -73,6 +78,12 @@ it("translates English labels for subagents, composer controls and Git actions",
         },
       },
       providers: { models: { resetShownLabel: "在选择器中显示全部模型" } },
+      shortcuts: {
+        help: {
+          switchRecentWorkspace: "切换到最近使用的工作区",
+          switchRecentWorkspaceReverse: "反向切换最近使用的工作区",
+        },
+      },
     },
   });
 });
@@ -81,12 +92,12 @@ const appContents = "/Applications/Paseo.app/Contents";
 const appInfo = join(appContents, "Info.plist");
 const bundleDirectory = join(appContents, "Resources/app-dist/_expo/static/js/web");
 const hostVersionMatch = existsSync(appInfo)
-  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19)\.(\d+)<\/string>/)
+  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19|20)\.(\d+)<\/string>/)
   : undefined;
 const hostSeries = Number(hostVersionMatch?.[1]);
 const is0182OrLater = hostSeries > 18 || (hostSeries === 18 && Number(hostVersionMatch?.[2]) >= 2);
 const bundleFiles = hostVersionMatch && existsSync(bundleDirectory)
-  ? readdirSync(bundleDirectory).filter((file) => /^index-.*\.js$/.test(file))
+  ? readdirSync(bundleDirectory).filter((file) => /^(?:__common|index|zh-CN)-.*\.js$/.test(file))
   : [];
 
 // Only allow missing keys when they were added or removed in a known release.
@@ -119,6 +130,13 @@ const removedIn019 = [
   "workspace.scripts.routes.paseo",
   "pairing.direct.helper",
 ];
+const addedIn020 = [
+  "shell.commandCenter.agent",
+  "settings.shortcuts.help.switchRecentWorkspace",
+  "settings.shortcuts.help.switchRecentWorkspaceReverse",
+  "workspaceSwitcher.title",
+  "workspaceSwitcher.empty",
+];
 
 type MetroExports = Record<string, unknown>;
 type LocaleFactory = (
@@ -132,29 +150,46 @@ type LocaleFactory = (
 ) => void;
 
 function loadHostDictionary(): MetroExports {
-  const lines = bundleFiles.flatMap((file) => readFileSync(join(bundleDirectory, file), "utf8")
-    .split("\n")
-    .filter((line) => line.startsWith("__d(function") && /,"(?:en|zhCN|pluginGallery|pluginSettings)",\{enumerable:!0,get:function/.test(line)));
-  const modules = new Map<number, MetroExports>();
-  // Load only the four locale modules. The Chinese module spreads resources
-  // from English and the plugin settings module into its own dictionary.
-  for (const name of ["pluginGallery", "en", "pluginSettings", "zhCN"]) {
-    const line = lines.find((candidate) => candidate.includes(`,"${name}",{enumerable:!0,get:function`));
-    if (!line) throw new Error(`Paseo locale module not found: ${name}`);
-    const exports: MetroExports = {};
-    runInNewContext(line, {
-      __d(factory: LocaleFactory, id: number, dependencies: number[]) {
-        factory(undefined, (dependency) => {
-          const module = modules.get(dependency);
-          if (!module) throw new Error(`Missing locale dependency ${dependency} for ${name}`);
-          return module;
-        }, undefined, undefined, { exports }, exports, dependencies);
-        modules.set(id, exports);
-      },
-    }, { timeout: 1_000 });
-    if (name === "zhCN") return exports.zhCN as MetroExports;
+  const definitions = new Map<number, { factory: LocaleFactory; dependencies: number[] }>();
+  const hasLocaleChunk = bundleFiles.some((file) => file.startsWith("zh-CN-"));
+  let localeId: number | undefined;
+  // The split bundle also has a barrel that re-exports `en` and `zhCN`.
+  // Start from the actual zh-CN chunk when present, then follow Metro IDs
+  // so only the locale factories and their dependencies run.
+  for (const file of bundleFiles) {
+    const canDefineLocale = file.startsWith(hasLocaleChunk ? "zh-CN-" : "index-");
+    for (const line of readFileSync(join(bundleDirectory, file), "utf8").split("\n")) {
+      if (!line.startsWith("__d(function") || !/,"(?:en|zhCN|pluginGallery|pluginSettings)",\{enumerable:!0,get:function/.test(line)) continue;
+      runInNewContext(line, {
+        __d(factory: LocaleFactory, id: number, dependencies: number[]) {
+          definitions.set(id, { factory, dependencies });
+          if (canDefineLocale && line.includes(',"zhCN",{enumerable:!0,get:function')) {
+            if (localeId !== undefined && localeId !== id) {
+              throw new Error("Multiple Paseo zhCN locale modules found");
+            }
+            localeId = id;
+          }
+        },
+      }, { timeout: 1_000 });
+    }
   }
-  throw new Error("Paseo did not export its zhCN dictionary");
+  if (localeId === undefined) throw new Error("Paseo locale module not found: zhCN");
+
+  const modules = new Map<number, { exports: MetroExports }>();
+  function loadModule(id: number): MetroExports {
+    const cached = modules.get(id);
+    if (cached) return cached.exports;
+    const definition = definitions.get(id);
+    if (!definition) throw new Error(`Missing Paseo locale module ${id}`);
+    const module = { exports: {} };
+    modules.set(id, module);
+    const { factory, dependencies } = definition;
+    factory(undefined, loadModule, undefined, undefined, module, module.exports, dependencies);
+    return module.exports;
+  }
+  const locale = runInNewContext("loadModule(localeId).zhCN", { loadModule, localeId }, { timeout: 1_000 });
+  if (!locale || typeof locale !== "object") throw new Error("Paseo did not export its zhCN dictionary");
+  return locale as MetroExports;
 }
 
 function lookup(root: unknown, path: string): unknown {
@@ -186,12 +221,13 @@ function englishWords(text: string): string[] {
   return (copy.match(/[a-z]+/g) ?? []).filter((word) => !retainedEnglish.has(word));
 }
 
-it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x, 0.18.x and 0.19.x keys and interpolation tokens", () => {
+it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.20.x keys and interpolation tokens", () => {
   const host = loadHostDictionary();
   const allowedMissing = new Set([
     ...(hostSeries < 18 ? addedIn018 : removedIn018),
     ...(is0182OrLater ? ["workspace.tabs.toasts.filePathCopiedLabel"] : addedIn0182),
     ...(hostSeries < 19 ? addedIn019 : removedIn019),
+    ...(hostSeries < 20 ? addedIn020 : []),
   ]);
   for (const [path, translation] of entries(paseoZhOverrides)) {
     const original = lookup(host, path);

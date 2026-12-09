@@ -15,6 +15,12 @@ interface MockI18n {
   resolvedLanguage: string;
   resources: Record<string, Record<string, Record<string, unknown>>>;
   listeners: Map<string, Set<Listener>>;
+  storeListeners: Map<string, Set<Listener>>;
+  store: {
+    on(event: string, listener: Listener): void;
+    off(event: string, listener: Listener): void;
+    emit(event: string, ...args: unknown[]): void;
+  };
   emitCount: number;
   getResourceBundle(lng: string, ns: string): Record<string, unknown> | undefined;
   addResourceBundle(
@@ -85,11 +91,32 @@ function createMockI18n(options: {
     };
   }
   const listeners = new Map<string, Set<Listener>>();
+  const storeListeners = new Map<string, Set<Listener>>();
+  const store = {
+    on(event: string, listener: Listener) {
+      let set = storeListeners.get(event);
+      if (!set) {
+        set = new Set();
+        storeListeners.set(event, set);
+      }
+      set.add(listener);
+    },
+    off(event: string, listener: Listener) {
+      storeListeners.get(event)?.delete(listener);
+    },
+    emit(event: string, ...args: unknown[]) {
+      for (const listener of Array.from(storeListeners.get(event) ?? [])) {
+        listener(...args);
+      }
+    },
+  };
   const i18n: MockI18n = {
     language: options.language ?? "zh-CN",
     resolvedLanguage: options.resolvedLanguage ?? options.language ?? "zh-CN",
     resources,
     listeners,
+    storeListeners,
+    store,
     emitCount: 0,
     getResourceBundle(lng, ns) {
       return resources[lng]?.[ns];
@@ -102,6 +129,7 @@ function createMockI18n(options: {
       } else {
         deepMerge(existing, bundle, overwrite);
       }
+      store.emit("added", lng, ns, bundle);
     },
     on(event, listener) {
       for (const name of event.split(" ")) {
@@ -279,6 +307,68 @@ describe("installI18n runtime resource override", () => {
     expect(renderer!.root.findByProps({ testID: "sidebar-ws" }).props.children).toBe("工作区");
   });
 
+  it("handles Paseo 0.20 async split locale chunks added via addResourceBundle (store.added) without a loaded event", async () => {
+    const i18n = createMockI18n({ language: "zh-CN", zhCN: null });
+    controller = installI18n(sampleOverrides);
+    await mountWithI18n(i18n);
+
+    expect(renderer!.root.findByProps({ testID: "subagent-pill" }).props.children).toBe("2 subagents");
+    expect(i18n.emitCount).toBe(0);
+
+    // Loading an unrelated locale chunk should not trigger refreshes or mutate zh-CN.
+    await act(async () => {
+      i18n.addResourceBundle("ja", "translation", { subagents: { title: "サブエージェント" } }, true, true);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(i18n.emitCount).toBe(0);
+
+    // Simulate Paseo 0.20's loadLocale("zh-CN"): calls addResourceBundle(deep=true, overwrite=true),
+    // which emits store "added" without emitting i18n "loaded".
+    await act(async () => {
+      i18n.addResourceBundle("zh-CN", "translation", {
+        subagents: { title: "Subagents", pillLabelOne: "1 个 subagent", pillLabelMany: "{{count}}个subagent" },
+        sidebar: { workspaces: "Workspace", keepUntouched: "保留原样" },
+      }, true, true);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(i18n.emitCount).toBe(1);
+    expect(renderer!.root.findByProps({ testID: "subagent-pill" }).props.children).toBe("2 个子智能体");
+    expect(renderer!.root.findByProps({ testID: "sidebar-ws" }).props.children).toBe("工作区");
+
+    // Switching from en -> zh-CN after loadLocale pre-populates the zh-CN chunk avoids extra refreshes.
+    const i18nEn = createMockI18n({ language: "en", zhCN: null });
+    await act(() => { controller!.dispose(); });
+    if (renderer) await act(() => renderer!.unmount());
+    renderer = undefined;
+    controller = installI18n(sampleOverrides);
+    await mountWithI18n(i18nEn);
+
+    await act(async () => {
+      i18nEn.addResourceBundle("zh-CN", "translation", {
+        subagents: { title: "Subagents", pillLabelOne: "1 个 subagent", pillLabelMany: "{{count}}个subagent" },
+        sidebar: { workspaces: "Workspace", keepUntouched: "保留原样" },
+      }, true, true);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Patched silently while still on en.
+    expect(i18nEn.emitCount).toBe(0);
+    expect(renderer!.root.findByProps({ testID: "subagent-pill" }).props.children).toBe("2 subagents");
+
+    await act(async () => {
+      i18nEn.changeLanguage("zh-CN");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Only the host's changeLanguage fired; bundle was already patched so no duplicate emit.
+    expect(i18nEn.emitCount).toBe(1);
+    expect(renderer!.root.findByProps({ testID: "subagent-pill" }).props.children).toBe("2 个子智能体");
+    expect(renderer!.root.findByProps({ testID: "sidebar-ws" }).props.children).toBe("工作区");
+  });
+
   it("coalesces back-to-back loaded and languageChanged events into a single microtask refresh", async () => {
     const i18n = createMockI18n({ language: "en", zhCN: null });
     controller = installI18n(sampleOverrides);
@@ -375,11 +465,13 @@ describe("installI18n runtime resource override", () => {
     expect(renderer!.root.findByProps({ testID: "subagent-pill" }).props.children).toBe("2 个子智能体");
     expect(i18n.listeners.get("loaded")?.size).toBe(1);
     expect(i18n.listeners.get("languageChanged")?.size).toBe(2); // component + plugin
+    expect(i18n.storeListeners.get("added")?.size).toBe(1);
 
     await act(() => { controller!.dispose(); });
     expect(renderer!.root.findByProps({ testID: "subagent-pill" }).props.children).toBe("2个subagent");
     expect(i18n.listeners.get("loaded")?.size).toBe(0);
     expect(i18n.listeners.get("languageChanged")?.size).toBe(1); // component only
+    expect(i18n.storeListeners.get("added")?.size).toBe(0);
     expect(rawReact.useContext).toBe(initialUseContext);
   });
 

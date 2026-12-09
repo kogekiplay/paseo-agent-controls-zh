@@ -13,6 +13,7 @@ export const paseoZhOverrides: NestedTranslations = {
   },
   shell: {
     commandCenter: {
+      agent: "智能体",
       newAgent: "新建智能体",
       addProject: "添加项目",
     },
@@ -637,6 +638,10 @@ export const paseoZhOverrides: NestedTranslations = {
       composerStateRequired: "缺少工作区初始化所需的输入框状态",
     },
   },
+  workspaceSwitcher: {
+    title: "最近的工作区",
+    empty: "暂无最近使用的工作区",
+  },
   onboarding: {
     setup: {
       steps: {
@@ -884,6 +889,8 @@ export const paseoZhOverrides: NestedTranslations = {
         jumpToWorkspace: "跳转到工作区",
         previousWorkspace: "上一个工作区",
         nextWorkspace: "下一个工作区",
+        switchRecentWorkspace: "切换到最近使用的工作区",
+        switchRecentWorkspaceReverse: "反向切换最近使用的工作区",
         interruptAgent: "中断智能体",
       },
     },
