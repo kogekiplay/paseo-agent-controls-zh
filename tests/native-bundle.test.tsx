@@ -140,7 +140,7 @@ it.skipIf(!bundlePath).each([
         return jsx.jsx(ThinkingControl, {
           testID: "agent-controls-thinking", ref,
           surface: "toolbar",
-          label: "Thinking", value: label,
+          label: "Thinking", value: label, choices: item?.choices,
           showToolbarLabel: item ? !item.iconOnly
             : (props.presentation as Record<string, unknown>).showThinkingLabel,
           accessibilityLabel: `Select thinking option (${label})`,
@@ -230,7 +230,12 @@ it.skipIf(!bundlePath).each([
             ...(usesItems ? {
               thinkingItems: [{
                 id: "thinking", testID: "agent-thinking-selector", type: "select", title: "Thinking",
-                value: "ultra", choices: [{ value: "ultra", label: "Ultra code" }], iconOnly: true,
+                value: "ultra",
+                choices: [
+                  { value: "ultra", label: "Ultra code" },
+                  { value: "persistent", label: "Persistent" },
+                ],
+                iconOnly: true,
               }],
               featureItems: [{ id: "plan", testID: "agent-feature-plan_mode", type: "toggle", title: "Plan mode", value: true }],
               glyphs: { label: { size: 20 }, icon: { size: 20 } },
@@ -298,6 +303,11 @@ it.skipIf(!bundlePath).each([
           })
           : null, usesToolTimeline
           ? jsx.jsx(QuestionCard, {})
+          : null, version === "0.21"
+          ? jsx.jsx("NativePersistentFacts", {
+            testID: "subagents-track-row-facts-codex-2",
+            children: "GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)",
+          })
           : null] }));
       });
       if (usesAsyncLocale) {
@@ -353,7 +363,14 @@ it.skipIf(!bundlePath).each([
           .toEqual(["默认", "自动接受编辑", "自动", "计划", "完全访问"]);
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
-        .toEqual(["Ultracode", "Ultra"]);
+        .toEqual(["Ultracode", "极致"]);
+      if (version === "0.21") {
+        expect(app!.root.findAllByType("NativeControl").map((node) =>
+          (node.props.choices as { label: string }[]).map((choice) => choice.label)))
+          .toEqual([["Ultracode", "持久"], ["极致", "持久"]]);
+        expect(app!.root.findByType("NativePersistentFacts").props.children)
+          .toBe("GPT-6.3-Astra · 持久 · 完全访问 · 12k / 200k tokens (6%)");
+      }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.label))
         .toEqual(["思考强度", "思考强度"]);
       await act(() => {
@@ -404,6 +421,13 @@ it.skipIf(!bundlePath).each([
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultra code", "Ultra code"]);
+      if (version === "0.21") {
+        expect(app!.root.findAllByType("NativeControl").map((node) =>
+          (node.props.choices as { label: string }[]).map((choice) => choice.label)))
+          .toEqual([["Ultra code", "Persistent"], ["Ultra code", "Persistent"]]);
+        expect(app!.root.findByType("NativePersistentFacts").props.children)
+          .toBe("GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)");
+      }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.showToolbarLabel))
         .toEqual([false, false]);
       for (const control of app!.root.findAllByType("NativeControl")) {
@@ -411,7 +435,14 @@ it.skipIf(!bundlePath).each([
       }
       await act(() => settings!.root.findByType("NativePressable").props.onPress());
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
-        .toEqual(["Ultracode", "Ultra"]);
+        .toEqual(["Ultracode", "极致"]);
+      if (version === "0.21") {
+        expect(app!.root.findAllByType("NativeControl").map((node) =>
+          (node.props.choices as { label: string }[]).map((choice) => choice.label)))
+          .toEqual([["Ultracode", "持久"], ["极致", "持久"]]);
+        expect(app!.root.findByType("NativePersistentFacts").props.children)
+          .toBe("GPT-6.3-Astra · 持久 · 完全访问 · 12k / 200k tokens (6%)");
+      }
       if (usesModern) {
         expect(app!.root.findByType("NativeAntigravityThinking").props.value).toBe("极高");
         expect(app!.root.findByType("NativeModeMenu").props.header.search.placeholder).toBe("搜索模式…");
@@ -434,6 +465,13 @@ it.skipIf(!bundlePath).each([
       await act(() => release!());
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultra code", "Ultra code"]);
+      if (version === "0.21") {
+        expect(app!.root.findAllByType("NativeControl").map((node) =>
+          (node.props.choices as { label: string }[]).map((choice) => choice.label)))
+          .toEqual([["Ultra code", "Persistent"], ["Ultra code", "Persistent"]]);
+        expect(app!.root.findByType("NativePersistentFacts").props.children)
+          .toBe("GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)");
+      }
       if (usesModern) {
         expect(app!.root.findByType("NativeAntigravityThinking").props.value).toBe("Extra");
         expect(app!.root.findByType("NativeModeMenu").props.header.search.placeholder).toBe("搜索 modes...");

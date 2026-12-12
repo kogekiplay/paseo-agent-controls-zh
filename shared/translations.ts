@@ -12,9 +12,10 @@ export const phrases: Readonly<Record<string, string>> = {
   "Unknown": "未知",
   "Max": "最大",
   "Maximum": "最大",
-  "Ultra": "Ultra",
-  "Ultra code": "Ultra",
-  "Ultra Code": "Ultra",
+  "Ultra": "极致",
+  "Ultra code": "极致",
+  "Ultra Code": "极致",
+  "Persistent": "持久",
   "Minimal": "最低",
   "None": "无",
   "Off": "关闭",
@@ -162,8 +163,9 @@ const TOKEN_SUMMARY = /\btokens\s*\(\d+%\)$/i;
 const FACTS_THINKING_TERMS: ReadonlySet<string> = new Set([
   "Low", "Medium", "High", "Extra", "Extra high", "Extra High", "Very high",
   "Unknown", "Max", "Maximum", "Ultra", "Ultra code", "Ultra Code", "Ultracode",
+  "Persistent",
   "Minimal", "None", "Off", "On", "Auto", "Automatic", "Adaptive", "Default",
-  "轻度", "低", "中", "高", "极高", "未知", "最大", "最高", "最低", "无",
+  "轻度", "低", "中", "高", "极高", "未知", "最大", "最高", "极致", "持久", "最低", "无",
   "关闭", "开启", "自动", "自适应", "默认",
 ]);
 

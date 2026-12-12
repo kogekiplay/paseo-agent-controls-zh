@@ -6,10 +6,10 @@
 
 演示使用示例控件和数据。
 
-| Agent | Low | Medium | High | Extra high | Max | Ultra |
-| --- | --- | --- | --- | --- | --- | --- |
-| Codex | 轻度 | 中 | 高 | 极高 | 最大 | Ultra |
-| Claude Code | 低 | 中 | 高 | 极高 | 最高 | Ultracode |
+| Agent | Low | Medium | High | Extra high | Max | Ultra | Persistent |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Codex | 轻度 | 中 | 高 | 极高 | 最大 | 极致 | 持久 |
+| Claude Code | 低 | 中 | 高 | 极高 | 最高 | Ultracode | — |
 
 Claude Code 的译名参考 [javaht/claude-desktop-zh-cn](https://github.com/javaht/claude-desktop-zh-cn/blob/25afa23cd37d32ec4f95a640213c2bb19fa4fa8d/resources/frontend-hardcoded-zh-CN.json) 的思考强度菜单。上游的 Extra 对应 Paseo 的 Extra high；上游没有最后一档 Ultra 的译名，本插件在 Claude Code 中将它显示为 Ultracode。
 
@@ -18,7 +18,7 @@ Claude Code 的译名参考 [javaht/claude-desktop-zh-cn](https://github.com/jav
 适配 Paseo 0.15.4 至 0.21.x 的桌面版、网页版、原生 iOS 和 Android 客户端。0.17.x 至 0.21.x 可通过内置 `zh-CN` 词表补全界面中文，关闭后可恢复宿主文案。受支持的 0.15 和 0.16 版本也可使用智能体控件汉化。
 
 ```sh
-paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.8
+paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.9
 ```
 
 安装后默认开启。将 Paseo 的界面语言设为简体中文，即可看到补译的文案。通过命令中心搜索「Paseo 整体汉化：翻译设置」，或在插件设置中调整翻译开关。网页端开关保存在当前浏览器。原生端开关在本次运行期间有效，重新打开应用后默认开启。关闭翻译、停用或卸载插件可恢复宿主文案。

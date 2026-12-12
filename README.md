@@ -8,10 +8,10 @@ Fills gaps in Paseo's Simplified Chinese interface, including subagents, the sid
 
 This preview shows the composer with sample data.
 
-| Agent | Low | Medium | High | Extra high | Max | Ultra |
-| --- | --- | --- | --- | --- | --- | --- |
-| Codex | 轻度 | 中 | 高 | 极高 | 最大 | Ultra |
-| Claude Code | 低 | 中 | 高 | 极高 | 最高 | Ultracode |
+| Agent | Low | Medium | High | Extra high | Max | Ultra | Persistent |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Codex | 轻度 | 中 | 高 | 极高 | 最大 | 极致 | 持久 |
+| Claude Code | 低 | 中 | 高 | 极高 | 最高 | Ultracode | — |
 
 Claude Code's effort names follow the effort-menu mappings in [javaht/claude-desktop-zh-cn](https://github.com/javaht/claude-desktop-zh-cn/blob/25afa23cd37d32ec4f95a640213c2bb19fa4fa8d/resources/frontend-hardcoded-zh-CN.json). Its “Extra” maps to Paseo's “Extra high”. The reference does not define the final Ultra level; this plugin displays it as Ultracode for Claude Code.
 
@@ -20,7 +20,7 @@ Claude Code's effort names follow the effort-menu mappings in [javaht/claude-des
 Supports Paseo 0.15.4 through 0.21.x on desktop, browser, native iOS and native Android clients. On 0.17.x through 0.21.x, the plugin adds reversible overrides to the built-in `zh-CN` translation resources. Composer control translation also works on the supported 0.15 and 0.16 versions.
 
 ```sh
-paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.8
+paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.9
 ```
 
 Translation is enabled on installation. Choose Simplified Chinese in Paseo to see the interface translations. Open the Command Center and search for **Paseo 整体汉化：翻译设置**, or open this plugin's settings. The browser saves the switch locally. On native clients the switch lasts for the current app run and starts enabled after relaunch. Turning off translation or unloading the plugin restores the original interface and composer labels.

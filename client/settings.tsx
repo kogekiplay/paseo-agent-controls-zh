@@ -39,7 +39,7 @@ export function createSettingsScreen(controller: TranslationController) {
             覆盖范围与常见翻译
           </Text>
           {["界面补全：子智能体（2 个子智能体）、侧边栏、工作区、设置、审查与 Git 操作",
-            "Codex / Antigravity：轻度 / 中 / 高 / 极高 / 最大 / Ultra",
+            "Codex / Antigravity：轻度 / 中 / 高 / 极高 / 最大 / 极致 / 持久",
             "Claude Code：低 / 中 / 高 / 极高 / 最高 / Ultracode",
             "Full access → 完全访问 · Speed: Fast → 速度：快速",
             "Toggle plan mode → 切换计划模式"].map((text) => (

@@ -45,14 +45,15 @@ afterEach(() => { controller?.dispose(); controller = undefined; });
 describe("UI phrase dictionary", () => {
   it("translates screenshot phrases and preserves whitespace and unknown strings", () => {
     expect(translatePhrase("  Extra high\n")).toBe("  极高\n");
-    expect(["Low", "Medium", "High", "Extra high", "Max", "Ultra"].map((text) => translatePhrase(text)))
-      .toEqual(["轻度", "中", "高", "极高", "最大", "Ultra"]);
+    expect(["Low", "Medium", "High", "Extra high", "Max", "Ultra", "Persistent"].map((text) => translatePhrase(text)))
+      .toEqual(["轻度", "中", "高", "极高", "最大", "极致", "持久"]);
     expect(translatePhrase("Speed: Fast")).toBe("速度：快速");
     expect(translatePhrase("Ultrafast")).toBe("超级快速");
     expect(translatePhrase("Speed: Ultrafast")).toBe("速度：超级快速");
     expect(translatePhrase("Toggle plan mode")).toBe("切换计划模式");
     expect(translatePhrase("Auto-review")).toBe("自动审查");
-    expect(translatePhrase("Ultra code")).toBe("Ultra");
+    expect(translatePhrase("Ultra code")).toBe("极致");
+    expect(translatePhrase("Persistent")).toBe("持久");
     expect(translatePhrase("Always ask")).toBe("始终询问");
     expect(translatePhrase("Accept file edits")).toBe("自动接受文件编辑");
     expect(translatePhrase("Auto mode")).toBe("自动模式");
@@ -63,12 +64,12 @@ describe("UI phrase dictionary", () => {
   });
 
   it("uses the reference's effort labels only for Claude thinking controls", () => {
-    const levels = ["Low", "Medium", "High", "Extra high", "Max", "Ultra"];
+    const levels = ["Low", "Medium", "High", "Extra high", "Max", "Ultra", "Persistent"];
     expect(levels.map((text) => translatePhrase(text, { provider: "claude", thinking: true })))
-      .toEqual(["低", "中", "高", "极高", "最高", "Ultracode"]);
+      .toEqual(["低", "中", "高", "极高", "最高", "Ultracode", "持久"]);
     expect(translatePhrase("Ultra code", { provider: "claude", thinking: true })).toBe("Ultracode");
     expect(levels.map((text) => translatePhrase(text, { provider: "codex", thinking: true })))
-      .toEqual(["轻度", "中", "高", "极高", "最大", "Ultra"]);
+      .toEqual(["轻度", "中", "高", "极高", "最大", "极致", "持久"]);
     expect(translatePhrase("Extra", { provider: "claude", thinking: true })).toBe("极高");
     expect(translatePhrase("Max", { provider: "claude", thinking: false })).toBe("最大");
     expect(translatePhrase("选择 thinking 选项（Max）", { provider: "claude" }))
@@ -120,6 +121,12 @@ describe("UI phrase dictionary", () => {
       .toBe("Claude Opus 5.5 · Ultracode · 自动模式 · 10k / 200k tokens (5%)");
     expect(translateFactsLine("Opus 5.5 · Max · Full access", "codex"))
       .toBe("Opus 5.5 · 最大 · 完全访问");
+    expect(translateFactsLine("GPT-6.3-Astra · Ultra · Full access · 12k / 200k tokens (6%)", "codex"))
+      .toBe("GPT-6.3-Astra · 极致 · 完全访问 · 12k / 200k tokens (6%)");
+    expect(translateFactsLine("GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)", "codex"))
+      .toBe("GPT-6.3-Astra · 持久 · 完全访问 · 12k / 200k tokens (6%)");
+    expect(translateFactsLine("GPT-6.3-Astra · Persistent", "codex"))
+      .toBe("GPT-6.3-Astra · 持久");
     expect(translateFactsLine("Gemini 4 Neon · Low · Default", "antigravity"))
       .toBe("Gemini 4 Neon · 轻度 · 默认");
     expect(translateFactsLine("Gemini 4 Neon · Extra · Plan · 20k / 1m tokens (2%)", "antigravity"))
@@ -783,15 +790,15 @@ describe("scoped host controls", () => {
   it("keeps menus translated through backdrop clicks, Escape and exit animations", async () => {
     controller = install(true);
     activate('[data-testid="agent-thinking-selector"]');
-    const portal = menu("<span>Extra high</span><span>Ultra</span>");
+    const portal = menu("<span>Extra high</span><span>Ultra</span><span>Persistent</span>");
     await settle();
-    expect(portal.textContent).toBe("极高Ultra");
+    expect(portal.textContent).toBe("极高极致持久");
     activate("#unrelated"); // The backdrop intercepts a second click on the trigger.
     await settle();
-    expect(portal.textContent).toBe("极高Ultra");
+    expect(portal.textContent).toBe("极高极致持久");
     document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await settle();
-    expect(portal.textContent).toBe("极高Ultra");
+    expect(portal.textContent).toBe("极高极致持久");
     portal.remove();
     const unrelated = menu("<span>Extra high</span>");
     await settle();

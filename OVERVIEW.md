@@ -1,6 +1,6 @@
 Paseo Chinese Localization fills gaps in the Simplified Chinese interface, including subagents, the sidebar, workspaces, settings, reviews and Git commands. It also translates the thinking effort, permissions, speed and plan controls beneath the composer, including their menus, tooltips and accessibility labels.
 
-Codex uses 轻度, 中, 高, 极高, 最大 and Ultra. Claude Code uses 低, 中, 高, 极高 and 最高, following the effort menu in javaht/claude-desktop-zh-cn; the final level displays as Ultracode. Other agents reuse the general dictionary where their controls and phrases match. Unknown phrases retain their original text.
+Codex uses 轻度, 中, 高, 极高, 最大, 极致 (Ultra) and 持久 (Persistent). Claude Code uses 低, 中, 高, 极高 and 最高, following the effort menu in javaht/claude-desktop-zh-cn; the final level displays as Ultracode. Other agents reuse the general dictionary where their controls and phrases match. Unknown phrases retain their original text.
 
 Supports Paseo 0.15.4 through 0.21.x on desktop, browser, native iOS and native Android clients. Interface translations supplement the built-in `zh-CN` resources on Paseo 0.17.x through 0.21.x. Choose Simplified Chinese in Paseo to see them. Composer translations also work on the supported 0.15 and 0.16 versions. On phones, use the host where the plugin is installed. After an update, return to the agent list and reopen the conversation. Translation starts enabled.
 

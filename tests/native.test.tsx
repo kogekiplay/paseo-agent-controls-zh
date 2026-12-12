@@ -28,6 +28,7 @@ const levels = [
   { id: "low", label: "Low" }, { id: "medium", label: "Medium" },
   { id: "high", label: "High" }, { id: "xhigh", label: "Extra high" },
   { id: "max", label: "Max" }, { id: "ultra", label: "Ultra code" },
+  { id: "persistent", label: "Persistent" },
 ];
 
 function Control(props: Record<string, unknown>) {
@@ -381,8 +382,8 @@ describe("native render adapter", () => {
     const host = renderer!.root.findByType(ItemControls);
     expect(host.props.thinkingItems[0].choices.map((choice: Record<string, any>) => choice.label))
       .toEqual(provider === "claude"
-        ? ["低", "中", "高", "极高", "最高", "Ultracode"]
-        : ["轻度", "中", "高", "极高", "最大", "Ultra"]);
+        ? ["低", "中", "高", "极高", "最高", "Ultracode", "持久"]
+        : ["轻度", "中", "高", "极高", "最大", "极致", "持久"]);
     expect(host.props.featureItems[0]).toMatchObject({
       title: "速度", tooltip: "速度：快速", value: "Fast",
       choices: [{ value: "Fast", label: "快速" }, { value: "default", label: "标准" }],
@@ -504,7 +505,7 @@ describe("native render adapter", () => {
     expect(styles[0]).toMatchObject({ height: 28, backgroundColor: "hover-color", opacity: 0.8 });
     expect(styles[2].flexShrink).toBe(1);
     const pressable = renderer!.root.findAllByType("NativePressable")[0];
-    expect(pressable.props.value).toBe("Ultra");
+    expect(pressable.props.value).toBe("极致");
     expect(pressable.props.ref).toBe(renderer!.root.findAllByType(ToolbarControl)[0].props.ref);
     await act(() => pressable.props.onPress());
     expect(onPress).toHaveBeenCalledOnce();
@@ -556,9 +557,9 @@ describe("native render adapter", () => {
       provider === "claude" ? "选择思考强度（最高）" : "选择思考强度（最大）",
     );
     await act(() => controls()[0].props.onPress());
-    expect(options().slice(0, 6)).toEqual(provider === "claude"
-      ? ["低", "中", "高", "极高", "最高", "Ultracode"]
-      : ["轻度", "中", "高", "极高", "最大", "Ultra"]);
+    expect(options().slice(0, 7)).toEqual(provider === "claude"
+      ? ["低", "中", "高", "极高", "最高", "Ultracode", "持久"]
+      : ["轻度", "中", "高", "极高", "最大", "极致", "持久"]);
     await act(() => renderer!.root.findAllByType("NativeOption")[4].props.onPress());
     expect(selected).toEqual(["max"]);
     expect(levels[4]).toEqual({ id: "max", label: "Max" });

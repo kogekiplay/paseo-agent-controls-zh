@@ -1,7 +1,7 @@
 {
   "name": "paseo-agent-controls-zh",
   "private": true,
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Completes Simplified Chinese UI translations in Paseo and localizes agent controls, menus and tooltips.",
   "files": [
     "paseo-plugin.json",
