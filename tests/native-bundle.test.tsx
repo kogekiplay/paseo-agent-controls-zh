@@ -23,13 +23,14 @@ it.skipIf(!bundlePath).each([
   ["0.15", "ios"], ["0.15", "android"], ["0.16", "ios"], ["0.16", "android"],
   ["0.17", "ios"], ["0.17", "android"], ["0.18", "ios"], ["0.18", "android"],
   ["0.19", "ios"], ["0.19", "android"], ["0.20", "ios"], ["0.20", "android"],
+  ["0.21", "ios"], ["0.21", "android"],
 ])(
   "executes the daemon-compiled bundle with Paseo %s's %s host boundary",
   async (version, platform) => {
     const usesItems = version !== "0.15";
-    const usesModern = version === "0.17" || version === "0.18" || version === "0.19" || version === "0.20";
-    const usesToolTimeline = version === "0.18" || version === "0.19" || version === "0.20";
-    const usesAsyncLocale = version === "0.20";
+    const usesModern = !["0.15", "0.16"].includes(version);
+    const usesToolTimeline = !["0.15", "0.16", "0.17"].includes(version);
+    const usesAsyncLocale = version === "0.20" || version === "0.21";
     const originalJsx = jsx.jsx;
     const originalCreate = rawReact.createElement;
     const originalUseContext = rawReact.useContext;

@@ -29,6 +29,7 @@ it("contains only valid nested keys and non-empty translations", () => {
 it("translates English labels on key Paseo surfaces", () => {
   expect(paseoZhOverrides).toMatchObject({
     shell: { commandCenter: { agent: "智能体" } },
+    message: { waitingOnAgents: "正在等待智能体" },
     subagents: {
       title: "子智能体",
       pillLabelOne: "1 个子智能体",
@@ -70,6 +71,7 @@ it("translates English labels on key Paseo surfaces", () => {
       empty: "暂无最近使用的工作区",
     },
     settings: {
+      project: { removeHint: "从 Paseo 移除此项目，不会删除磁盘上的文件" },
       host: {
         agentProfiles: { systemPromptLabel: "系统提示词" },
         tools: {
@@ -92,7 +94,7 @@ const appContents = "/Applications/Paseo.app/Contents";
 const appInfo = join(appContents, "Info.plist");
 const bundleDirectory = join(appContents, "Resources/app-dist/_expo/static/js/web");
 const hostVersionMatch = existsSync(appInfo)
-  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19|20)\.(\d+)<\/string>/)
+  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19|20|21)\.(\d+)<\/string>/)
   : undefined;
 const hostSeries = Number(hostVersionMatch?.[1]);
 const is0182OrLater = hostSeries > 18 || (hostSeries === 18 && Number(hostVersionMatch?.[2]) >= 2);
@@ -136,6 +138,21 @@ const addedIn020 = [
   "settings.shortcuts.help.switchRecentWorkspaceReverse",
   "workspaceSwitcher.title",
   "workspaceSwitcher.empty",
+];
+const addedIn021 = [
+  "message.waitingOnAgents",
+  "settings.project.removeHint",
+];
+const removedIn021 = [
+  "agentList.archiveSheet.hostOffline",
+  "agentList.archiveSheet.runningAgent",
+  "workspace.route.recovery.archivedTitle",
+  "workspace.route.recovery.restoreDescription",
+  "workspace.route.recovery.restoringTitle",
+  "sidebar.project.empty.description",
+  "openProject.tiles.addProject.title",
+  "openProject.tiles.setupProviders.title",
+  "openProject.tiles.pairDevice.description",
 ];
 
 type MetroExports = Record<string, unknown>;
@@ -221,13 +238,14 @@ function englishWords(text: string): string[] {
   return (copy.match(/[a-z]+/g) ?? []).filter((word) => !retainedEnglish.has(word));
 }
 
-it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.20.x keys and interpolation tokens", () => {
+it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.21.x keys and interpolation tokens", () => {
   const host = loadHostDictionary();
   const allowedMissing = new Set([
     ...(hostSeries < 18 ? addedIn018 : removedIn018),
     ...(is0182OrLater ? ["workspace.tabs.toasts.filePathCopiedLabel"] : addedIn0182),
     ...(hostSeries < 19 ? addedIn019 : removedIn019),
     ...(hostSeries < 20 ? addedIn020 : []),
+    ...(hostSeries < 21 ? addedIn021 : removedIn021),
   ]);
   for (const [path, translation] of entries(paseoZhOverrides)) {
     const original = lookup(host, path);

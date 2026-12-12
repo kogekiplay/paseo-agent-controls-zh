@@ -164,6 +164,8 @@ describe("UI phrase dictionary", () => {
     expect(translateToolLabel("Check agent")).toBe("查看智能体");
     expect(translateToolLabel("Checked agent")).toBe("已查看智能体");
     expect(translateToolLabel("List agents")).toBe("列出智能体");
+    expect(translateToolLabel("Inspect workspace")).toBe("查看工作区");
+    expect(translateToolLabel("Inspected workspace")).toBe("已查看工作区");
     expect(translateToolLabel("Take screenshot")).toBe("截取屏幕截图");
     expect(translateToolLabel("Run JavaScript")).toBe("执行 JavaScript");
 
@@ -196,6 +198,8 @@ describe("UI phrase dictionary", () => {
     expect(translateToolGroupSummary("Sent message ×2")).toBe("已发送消息 ×2");
     expect(translateToolGroupSummary("读取了 1 个文件 并 checked agent"))
       .toBe("读取了 1 个文件 并 已查看智能体");
+    expect(translateToolGroupSummary("读取了 1 个文件 并 inspected workspace"))
+      .toBe("读取了 1 个文件 并 已查看工作区");
     expect(translateToolGroupSummary("运行了 1 个命令, 读取了 1 个文件, 并 checked agent"))
       .toBe("运行了 1 个命令, 读取了 1 个文件, 并 已查看智能体");
     expect(translateToolGroupSummary("运行了 1 个命令，读取了 1 个文件，并 checked agent ×2"))

@@ -234,8 +234,8 @@ export function translateFactsLine(text: string, provider?: string): string {
 /**
  * Dedicated tool-call action labels (kept separate from UI control `phrases`
  * so action words like Read/Edit/Write/Search/Task/Shell never leak into
- * unrelated controls). Covers Paseo 0.18.2's buildToolCallDisplayModel (5596),
- * all 67 entries of PASEO_TOOL_CATALOG (5599), and common normalized tool names.
+ * unrelated controls). Covers Paseo's buildToolCallDisplayModel,
+ * all 68 entries of PASEO_TOOL_CATALOG, and common normalized tool names.
  */
 const PASEO_TOOL_COMPLETED_LABELS: Readonly<Record<string, string>> = {
   "Created agent": "已创建智能体",
@@ -253,6 +253,7 @@ const PASEO_TOOL_COMPLETED_LABELS: Readonly<Record<string, string>> = {
   "Created workspace": "已创建工作区",
   "Listed hosts": "已列出主机",
   "Listed workspaces": "已列出工作区",
+  "Inspected workspace": "已查看工作区",
   "Renamed workspace": "已重命名工作区",
   "Updated workspace": "已更新工作区",
   "Archived workspace": "已归档工作区",
@@ -328,7 +329,7 @@ export const toolLabels: Readonly<Record<string, string>> = {
   // Module 5599 PASEO_TOOL_CATALOG completed labels (present-tense labels below override shared keys).
   ...PASEO_TOOL_COMPLETED_LABELS,
 
-  // Module 5599 PASEO_TOOL_CATALOG active labels (all 67 entries).
+  // PASEO_TOOL_CATALOG active labels (all 68 entries).
   "Create agent": "创建智能体",
   "Send message": "发送消息",
   "Check agent": "查看智能体",
@@ -344,6 +345,7 @@ export const toolLabels: Readonly<Record<string, string>> = {
   "Create workspace": "创建工作区",
   "List hosts": "列出主机",
   "List workspaces": "列出工作区",
+  "Inspect workspace": "查看工作区",
   "Rename workspace": "重命名工作区",
   "Update workspace": "更新工作区",
   "Archive workspace": "归档工作区",

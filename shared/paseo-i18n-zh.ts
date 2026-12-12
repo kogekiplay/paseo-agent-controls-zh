@@ -118,6 +118,7 @@ export const paseoZhOverrides: NestedTranslations = {
     },
   },
   message: {
+    waitingOnAgents: "正在等待智能体",
     actions: {
       forkMissingWorkspace: "此智能体不在工作区中。",
     },
@@ -1110,6 +1111,7 @@ export const paseoZhOverrides: NestedTranslations = {
     project: {
       noEditableTarget: "无法在此主机上编辑此项目。",
       backToProjects: "返回项目列表",
+      removeHint: "从 Paseo 移除此项目，不会删除磁盘上的文件",
       edit: {
         title: "编辑项目",
         nameLabel: "项目名称",
