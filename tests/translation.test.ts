@@ -8,8 +8,10 @@ import {
   translateQuestionHeader,
   translateQuestionOptionPrefix,
   translateQuestionPlaceholder,
+  translateSurfacePhrase,
   translateToolGroupSummary,
   translateToolLabel,
+  translateUsagePhrase,
 } from "../shared/translations";
 
 let controller: TranslationController | undefined;
@@ -243,6 +245,19 @@ describe("UI phrase dictionary", () => {
     expect(translateQuestionAction("关闭")).toBe("关闭");
     expect(translateQuestionAction("下一步")).toBe("下一步");
     expect(translateQuestionAction("Custom")).toBe("Custom");
+  });
+
+  it("translates hardcoded settings, usage and undo copy while leaving unknown text alone", () => {
+    expect(translateSurfacePhrase("Enable terminal agent hooks")).toBe("启用终端智能体钩子");
+    expect(translateSurfacePhrase("  Archive merged PR workspaces  ")).toBe("  归档已合并 PR 的工作区  ");
+    expect(translateSurfacePhrase("Undo archive workspace")).toBe("撤销归档工作区");
+    expect(translateSurfacePhrase("Pin chat")).toBe("置顶会话");
+    expect(translateSurfacePhrase("Paseo Chinese Localization")).toBe("Paseo 整体汉化");
+    expect(translateSurfacePhrase("Rolling")).toBe("Rolling");
+    expect(translateSurfacePhrase("Enable terminal agent hooks now")).toBe("Enable terminal agent hooks now");
+    expect(translateUsagePhrase("Rolling")).toBe("滚动窗口");
+    expect(translateUsagePhrase("Rolling window")).toBe("滚动窗口");
+    expect(translateUsagePhrase("Every week")).toBe("Every week");
   });
 });
 
@@ -932,6 +947,73 @@ describe("scoped host controls", () => {
     controller = install(true);
     expect(controller.getEnabled()).toBe(false);
     expect(query('[data-testid="mode-control"]').textContent).toBe("Full access");
+  });
+
+  it("translates hardcoded settings, usage and undo copy only inside their own surfaces", async () => {
+    document.body.innerHTML = `
+      <div id="outside"><span>Rolling</span><span>Undo archive workspace</span></div>
+      <section data-testid="terminal-profiles-section">
+        <span class="section">Terminal agents</span>
+      </section>
+      <section data-testid="host-page-terminal-agent-hooks-card">
+        <span class="label">Enable terminal agent hooks</span>
+        <span class="hint">Get notifications and status from terminal agents. This installs hooks in your agent config files.</span>
+      </section>
+      <section data-testid="host-page-auto-archive-merged-workspaces-card">
+        <span class="label">Archive merged PR workspaces</span>
+        <span class="hint">Automatically archive clean Paseo workspaces after their pull request is merged</span>
+      </section>
+      <div data-testid="usage-list">
+        <div data-testid="usage-host-srv"><span class="window">Rolling</span><span class="window">Every week</span></div>
+      </div>
+      <div data-testid="command-center-panel"><span class="undo">Undo archive workspace</span></div>
+      <div data-testid="shortcut-row-paseo/workspace.pin"><span class="label">Pin chat</span></div>
+      <div data-testid="shortcut-row-paseo/workspace.archive.undo"><span class="label">Undo archive workspace</span></div>
+      <div data-testid="plugin-row-paseo-agent-controls-zh">
+        <span class="name">Paseo Chinese Localization</span>
+        <span class="id">paseo-agent-controls-zh</span>
+      </div>`;
+
+    controller = install(true);
+    expect(query('[data-testid="terminal-profiles-section"] .section').textContent).toBe("终端智能体");
+    expect(query('[data-testid="host-page-terminal-agent-hooks-card"] .label').textContent).toBe("启用终端智能体钩子");
+    expect(query('[data-testid="host-page-terminal-agent-hooks-card"] .hint').textContent)
+      .toBe("从终端智能体获取通知和状态。这会在你的智能体配置文件中安装钩子。");
+    expect(query('[data-testid="host-page-auto-archive-merged-workspaces-card"] .label').textContent)
+      .toBe("归档已合并 PR 的工作区");
+    expect(query('[data-testid="host-page-auto-archive-merged-workspaces-card"] .hint').textContent)
+      .toBe("拉取请求合并后，自动归档干净的 Paseo 工作区");
+    expect(query('[data-testid="usage-host-srv"] .window').textContent).toBe("滚动窗口");
+    expect(query('[data-testid="command-center-panel"] .undo').textContent).toBe("撤销归档工作区");
+    expect(query('[data-testid="shortcut-row-paseo/workspace.pin"] .label').textContent).toBe("置顶会话");
+    expect(query('[data-testid="shortcut-row-paseo/workspace.archive.undo"] .label').textContent)
+      .toBe("撤销归档工作区");
+    expect(query('[data-testid="plugin-row-paseo-agent-controls-zh"] .name').textContent)
+      .toBe("Paseo 整体汉化");
+    expect(query('[data-testid="plugin-row-paseo-agent-controls-zh"] .id').textContent)
+      .toBe("paseo-agent-controls-zh");
+
+    // Same words outside the owning surface stay untouched.
+    expect(query("#outside").textContent).toBe("RollingUndo archive workspace");
+
+    controller.setEnabled(false);
+    expect(query('[data-testid="terminal-profiles-section"] .section').textContent).toBe("Terminal agents");
+    expect(query('[data-testid="host-page-terminal-agent-hooks-card"] .label').textContent)
+      .toBe("Enable terminal agent hooks");
+    expect(query('[data-testid="usage-host-srv"] .window').textContent).toBe("Rolling");
+    expect(query('[data-testid="command-center-panel"] .undo').textContent).toBe("Undo archive workspace");
+    expect(query('[data-testid="shortcut-row-paseo/workspace.pin"] .label').textContent).toBe("Pin chat");
+    expect(query('[data-testid="plugin-row-paseo-agent-controls-zh"] .name').textContent)
+      .toBe("Paseo Chinese Localization");
+
+    controller.setEnabled(true);
+    expect(query('[data-testid="host-page-terminal-agent-hooks-card"] .label').textContent).toBe("启用终端智能体钩子");
+
+    controller.dispose();
+    expect(query('[data-testid="host-page-terminal-agent-hooks-card"] .label').textContent)
+      .toBe("Enable terminal agent hooks");
+    expect(query('[data-testid="usage-host-srv"] .window').textContent).toBe("Rolling");
+    expect(query('[data-testid="command-center-panel"] .undo').textContent).toBe("Undo archive workspace");
   });
 
   it("has a safe native fallback", () => {

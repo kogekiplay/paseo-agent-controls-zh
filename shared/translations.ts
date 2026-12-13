@@ -528,6 +528,45 @@ const QUESTION_ACTIONS: Readonly<Record<string, string>> = {
   "Submit": "提交",
 };
 
+/**
+ * Surfaces that Paseo still renders with hardcoded English in 0.21.x:
+ * host settings cards and the workspace Undo entry in the Command Center.
+ * Exact full-phrase matches only; keep this list free of short generic words
+ * so chat text and file names are never rewritten.
+ */
+const SURFACE_PHRASES: Readonly<Record<string, string>> = {
+  "Terminal agents": "终端智能体",
+  "Enable terminal agent hooks": "启用终端智能体钩子",
+  "Get notifications and status from terminal agents. This installs hooks in your agent config files.":
+    "从终端智能体获取通知和状态。这会在你的智能体配置文件中安装钩子。",
+  "Archive merged PR workspaces": "归档已合并 PR 的工作区",
+  "Automatically archive clean Paseo workspaces after their pull request is merged":
+    "拉取请求合并后，自动归档干净的 Paseo 工作区",
+  "Undo archive workspace": "撤销归档工作区",
+  // Core action titles used verbatim as shortcut labels (Paseo 0.21.x).
+  "Pin chat": "置顶会话",
+  // Installed-plugin rows use the manifest name; Paseo ignores translations here.
+  "Paseo Chinese Localization": "Paseo 整体汉化",
+};
+
+/** Usage window names supplied by providers as English data. Scoped to the Usage surface. */
+const USAGE_PHRASES: Readonly<Record<string, string>> = {
+  "Rolling": "滚动窗口",
+  "Rolling window": "滚动窗口",
+};
+
+export function translateSurfacePhrase(text: string): string {
+  const trimmed = text.trim();
+  if (!Object.hasOwn(SURFACE_PHRASES, trimmed)) return text;
+  return preserveWhitespace(text, SURFACE_PHRASES[trimmed]);
+}
+
+export function translateUsagePhrase(text: string): string {
+  const trimmed = text.trim();
+  if (!Object.hasOwn(USAGE_PHRASES, trimmed)) return text;
+  return preserveWhitespace(text, USAGE_PHRASES[trimmed]);
+}
+
 export function translateQuestionAction(text: string): string {
   const trimmed = text.trim();
   if (!Object.hasOwn(QUESTION_ACTIONS, trimmed)) return text;
