@@ -5,8 +5,10 @@ import {
   translateQuestionHeader,
   translateQuestionOptionPrefix,
   translateQuestionPlaceholder,
+  translateSurfacePhrase,
   translateToolGroupSummary,
   translateToolLabel,
+  translateUsagePhrase,
   ULTRAFAST_LABEL,
   type TranslationContext,
 } from "../shared/translations";
@@ -87,6 +89,10 @@ const TOOL_GROUP_SUMMARY = '[data-testid="tool-call-group-sheet-summary"]';
 const TOOL_SURFACES = `${TOOL_BADGE},${TOOL_GROUP},${TOOL_SHEET_CLOSE},${TOOL_GROUP_SUMMARY}`;
 const QUESTION_CARD = '[data-testid="question-form-card"]';
 const MENUS = '[data-testid="combobox-desktop-container"],[role="dialog"],[aria-modal="true"]';
+// Paseo 0.21.x still hardcodes settings-card copy and a few data labels.
+// Translate them only inside the surfaces that own them.
+const USAGE_SURFACE = '[data-testid="usage-list"],[data-testid="usage-modal-host"],[data-testid^="usage-host-"]';
+const SURFACE_ROOTS = `[data-testid^="host-page-"],[data-testid="terminal-profiles-section"],[data-testid^="terminal-profile-"],[data-testid^="shortcut-row-"],[data-testid^="plugin-row-"],[data-testid="command-center-panel"],${USAGE_SURFACE}`;
 const TOOLTIP = '[role="tooltip"]';
 const TOOLTIP_OWNER = "data-paseo-agent-controls-zh-tooltip";
 const SPEED_CONTROL = '[data-testid="agent-feature-service_tier"]';
@@ -129,6 +135,7 @@ export function install(
   const ownedMenus = new Map<Element, Element>();
   const ownedTooltips = new Map<Element, TooltipOwnership>();
   const textChanges = new Map<Text, Change>();
+  const surfaceChanges = new Map<Text, Change>();
   const attributeChanges = new Map<Element, Map<string, Change>>();
   const speedIcons = new Map<Element, {
     original: Element; front: Element; width: Change; height: string;
@@ -167,8 +174,8 @@ export function install(
   function relevant(node: Node): boolean {
     if (node instanceof Text && textChanges.has(node)) return true;
     const element = elementOf(node);
-    return !!element && (!!element.closest(`${SURFACES},${PROVIDER_SIGNALS}`)
-      || !!element.querySelector(SURFACES));
+    return !!element && (!!element.closest(`${SURFACES},${PROVIDER_SIGNALS},${SURFACE_ROOTS}`)
+      || !!element.querySelector(`${SURFACES},${SURFACE_ROOTS}`));
   }
   const observer = new MutationObserver((records) => {
     if (records.some((record) => relevant(record.target)
@@ -193,8 +200,10 @@ export function install(
   }
   function restoreAll() {
     for (const [node, change] of textChanges) restoreText(node, change);
+    for (const [node, change] of surfaceChanges) restoreText(node, change);
     for (const [element, changes] of attributeChanges) restoreAttributes(element, changes);
     textChanges.clear();
+    surfaceChanges.clear();
     attributeChanges.clear();
     for (const svg of speedIcons.keys()) restoreSpeedIcon(svg);
   }
@@ -302,6 +311,42 @@ export function install(
   function translateDirectText(element: Element, translator: (value: string) => string) {
     for (const child of Array.from(element.childNodes)) {
       if (child instanceof Text) translateNodeWith(child, translator);
+    }
+  }
+  function translateSurfaceNode(node: Text, translator: (value: string) => string) {
+    // Prefer the shared control pass when it already owns this node.
+    if (textChanges.has(node)) return;
+    const current = node.data;
+    const previous = surfaceChanges.get(node);
+    const original = previous?.translated === current ? previous.original : current;
+    const translated = translator(original);
+    if (translated === original) {
+      surfaceChanges.delete(node);
+      if (current !== original) node.data = original;
+      return;
+    }
+    surfaceChanges.set(node, { original, translated });
+    if (current !== translated) node.data = translated;
+  }
+  function walkSurface(node: Node, translator: (value: string) => string) {
+    if (node instanceof Text) {
+      if (!node.parentElement?.closest(EXCLUDED)) translateSurfaceNode(node, translator);
+      return;
+    }
+    if (node instanceof Element && node.matches(EXCLUDED)) return;
+    for (const child of Array.from(node.childNodes)) walkSurface(child, translator);
+  }
+  function refreshSurface() {
+    const roots = Array.from(document.querySelectorAll(SURFACE_ROOTS));
+    const covered = (node: Node) => node.isConnected && roots.some((root) => root.contains(node));
+    for (const [node, change] of surfaceChanges) {
+      if (!covered(node)) { restoreText(node, change); surfaceChanges.delete(node); }
+    }
+    for (const root of roots) {
+      walkSurface(
+        root,
+        root.closest(USAGE_SURFACE) ? translateUsagePhrase : translateSurfacePhrase,
+      );
     }
   }
   function toolBadgeLabelElements(badge: Element): Element[] {
@@ -547,6 +592,7 @@ export function install(
           ?? contextOf(ownedMenus.get(root) ?? root);
         walk(root, context);
       }
+      refreshSurface();
       updateSpeedIcons();
     } finally {
       if (!disposed) observe();

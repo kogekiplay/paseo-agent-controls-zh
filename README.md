@@ -4,6 +4,8 @@
 
 Fills gaps in Paseo's Simplified Chinese interface, including subagents, the sidebar, workspaces, settings, reviews and Git actions. It also translates composer controls, the thinking effort and permission labels in agent subtitles, and tool action labels in the timeline.
 
+On desktop and web it additionally translates copy that Paseo still hardcodes in English: terminal agent settings, auto-archive settings, the workspace Undo and shortcut labels, installed plugin names, and usage window names.
+
 ![Isolated interface preview using the plugin's actual translator](assets/controls-demo.png)
 
 This preview shows the composer with sample data.
