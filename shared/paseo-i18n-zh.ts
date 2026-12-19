@@ -226,6 +226,8 @@ export const paseoZhOverrides: NestedTranslations = {
         reloadedAgentHistoryDiverged: "已重新加载智能体，但提供方的历史记录与此对话不一致，因此未同步",
         failedToReloadAgent: "重新加载智能体失败",
         failedToCloseAgent: "关闭智能体失败",
+        agentArchived: "已归档智能体",
+        agentsArchivedCount: "已归档 {{count}} 个智能体",
       },
       confirmations: {
         closeTerminalTitle: "关闭终端？",
@@ -368,6 +370,8 @@ export const paseoZhOverrides: NestedTranslations = {
           uncommittedChangesWithDiff: "未提交的变更（{{diffStat}}）",
           unpushedCommit: "{{count}} 个未推送的提交",
           unpushedCommits: "{{count}} 个未推送的提交",
+          runningAgent: "将停止 {{count}} 个正在运行的智能体（撤销无法恢复已停止的轮次）",
+          runningAgents: "将停止 {{count}} 个正在运行的智能体（撤销无法恢复已停止的轮次）",
         },
       },
       diff: {
@@ -416,6 +420,9 @@ export const paseoZhOverrides: NestedTranslations = {
       addProject: "添加项目",
       hosts: "主机",
     },
+    noProject: {
+      createWorkspace: "新建无项目的工作区",
+    },
     worktreeSetup: {
       title: "设置工作树脚本",
       description: "添加初始化命令，让新工作树自动安装依赖并完成准备。",
@@ -431,6 +438,13 @@ export const paseoZhOverrides: NestedTranslations = {
       },
       confirmations: {
         removeTitle: "移除项目？",
+        removeMessage: "移除「{{projectName}}」？\n\n这将从 Paseo 中移除该项目。磁盘上的文件不会被更改。",
+        removeMessageDisposingWorktrees: "移除「{{projectName}}」？\n\n这将归档 {{workspaces}}、关闭终端并删除 Paseo 的工作树。你的项目文件夹不会被更改。",
+        removeMessageDisposingWorktreesWithAgents: "移除「{{projectName}}」？\n\n这将归档 {{workspaces}}和 {{agents}}、关闭终端并删除 Paseo 的工作树。你的项目文件夹不会被更改。",
+        agentCount_one: "{{count}} 个智能体",
+        agentCount_other: "{{count}} 个智能体",
+        runningAgentCount_one: "{{count}} 个正在运行的智能体",
+        runningAgentCount_other: "{{count}} 个正在运行的智能体",
       },
       toasts: {
         hostDisconnected: "主机未连接",
@@ -472,6 +486,7 @@ export const paseoZhOverrides: NestedTranslations = {
       hostDisconnected: "主机未连接",
       createWorktreeFailed: "创建工作树失败",
       composerStateRequired: "缺少输入框状态",
+      noProjectUnsupported: "更新主机以新建无项目的工作区。",
       branchInWorktree: "分支 {{branch}} 已在 {{path}} 中检出。请在「已有工作树」中选择该工作树，或从该分支创建新分支。",
     },
     tooltips: {
@@ -967,6 +982,17 @@ export const paseoZhOverrides: NestedTranslations = {
       },
       workspaces: {
         unavailable: "连接到此主机以管理工作区",
+        archiveAfterMerge: {
+          label: "自动归档已合并 PR 的工作区",
+          description: "PR 合并后，自动归档干净的 Paseo 工作区",
+        },
+      },
+      terminalAgents: {
+        title: "终端智能体",
+        hooks: {
+          label: "启用终端智能体钩子",
+          description: "接收来自终端智能体的通知与状态更新。这会在你的智能体配置文件中安装钩子。",
+        },
       },
       terminalProfiles: {
         unavailable: "连接到此主机以管理终端预设",

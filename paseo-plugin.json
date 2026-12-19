@@ -1,12 +1,13 @@
 {
   "id": "paseo-agent-controls-zh",
+  "version": "0.3.10",
   "name": "Paseo Chinese Localization",
   "description": "Completes Simplified Chinese UI translations in Paseo and localizes agent controls, menus and tooltips.",
   "media": [
     "assets/controls-demo.png"
   ],
   "requirements": {
-    "paseo": ">=0.15.4 <0.22.0"
+    "paseo": ">=0.15.4 <0.23.0"
   },
   "translations": {
     "zh-CN": {

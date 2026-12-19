@@ -39,6 +39,7 @@ it("translates English labels on key Paseo surfaces", () => {
       archiveFinishedAction: "归档已完成的子智能体",
     },
     sidebar: {
+      noProject: { createWorkspace: "新建无项目的工作区" },
       project: { actions: { openFolder: "在文件管理器中打开" } },
     },
     composer: {
@@ -74,6 +75,10 @@ it("translates English labels on key Paseo surfaces", () => {
       project: { removeHint: "从 Paseo 移除此项目，不会删除磁盘上的文件" },
       host: {
         agentProfiles: { systemPromptLabel: "系统提示词" },
+        workspaces: {
+          archiveAfterMerge: { label: "自动归档已合并 PR 的工作区" },
+        },
+        terminalAgents: { title: "终端智能体" },
         tools: {
           updateHostForGroups: "更新此主机后，可单独配置各工具组",
           groups: { changeRequests: { hint: "监控 PR 和 MR 的更新" } },
@@ -94,7 +99,7 @@ const appContents = "/Applications/Paseo.app/Contents";
 const appInfo = join(appContents, "Info.plist");
 const bundleDirectory = join(appContents, "Resources/app-dist/_expo/static/js/web");
 const hostVersionMatch = existsSync(appInfo)
-  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19|20|21)\.(\d+)<\/string>/)
+  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19|20|21|22)\.(\d+)<\/string>/)
   : undefined;
 const hostSeries = Number(hostVersionMatch?.[1]);
 const is0182OrLater = hostSeries > 18 || (hostSeries === 18 && Number(hostVersionMatch?.[2]) >= 2);
@@ -154,6 +159,29 @@ const removedIn021 = [
   "openProject.tiles.setupProviders.title",
   "openProject.tiles.pairDevice.description",
 ];
+const addedIn022 = [
+  "settings.host.workspaces.archiveAfterMerge.label",
+  "settings.host.workspaces.archiveAfterMerge.description",
+  "settings.host.terminalAgents.title",
+  "settings.host.terminalAgents.hooks.label",
+  "settings.host.terminalAgents.hooks.description",
+  "workspace.tabs.toasts.agentArchived",
+  "workspace.tabs.toasts.agentsArchivedCount",
+  "workspace.git.actions.archiveWarning.runningAgent",
+  "workspace.git.actions.archiveWarning.runningAgents",
+  "sidebar.noProject.createWorkspace",
+  "sidebar.project.confirmations.removeMessage",
+  "sidebar.project.confirmations.removeMessageDisposingWorktrees",
+  "sidebar.project.confirmations.removeMessageDisposingWorktreesWithAgents",
+  "sidebar.project.confirmations.agentCount_one",
+  "sidebar.project.confirmations.agentCount_other",
+  "sidebar.project.confirmations.runningAgentCount_one",
+  "sidebar.project.confirmations.runningAgentCount_other",
+  "newWorkspace.errors.noProjectUnsupported",
+];
+const removedIn022 = [
+  "settings.about.releaseChannel.beta",
+];
 
 type MetroExports = Record<string, unknown>;
 type LocaleFactory = (
@@ -176,7 +204,7 @@ function loadHostDictionary(): MetroExports {
   for (const file of bundleFiles) {
     const canDefineLocale = file.startsWith(hasLocaleChunk ? "zh-CN-" : "index-");
     for (const line of readFileSync(join(bundleDirectory, file), "utf8").split("\n")) {
-      if (!line.startsWith("__d(function") || !/,"(?:en|zhCN|pluginGallery|pluginSettings)",\{enumerable:!0,get:function/.test(line)) continue;
+      if (!line.startsWith("__d(function") || !/,"(?:en|zhCN|pluginGallery|pluginSettings|mcpServer|importSession)",\{enumerable:!0,get:function/.test(line)) continue;
       runInNewContext(line, {
         __d(factory: LocaleFactory, id: number, dependencies: number[]) {
           definitions.set(id, { factory, dependencies });
@@ -238,7 +266,7 @@ function englishWords(text: string): string[] {
   return (copy.match(/[a-z]+/g) ?? []).filter((word) => !retainedEnglish.has(word));
 }
 
-it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.21.x keys and interpolation tokens", () => {
+it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.22.x keys and interpolation tokens", () => {
   const host = loadHostDictionary();
   const allowedMissing = new Set([
     ...(hostSeries < 18 ? addedIn018 : removedIn018),
@@ -246,6 +274,7 @@ it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.21.
     ...(hostSeries < 19 ? addedIn019 : removedIn019),
     ...(hostSeries < 20 ? addedIn020 : []),
     ...(hostSeries < 21 ? addedIn021 : removedIn021),
+    ...(hostSeries < 22 ? addedIn022 : removedIn022),
   ]);
   for (const [path, translation] of entries(paseoZhOverrides)) {
     const original = lookup(host, path);

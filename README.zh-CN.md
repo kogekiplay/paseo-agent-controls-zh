@@ -11,14 +11,16 @@
 | Codex | 轻度 | 中 | 高 | 极高 | 最大 | 极致 | 持久 |
 | Claude Code | 低 | 中 | 高 | 极高 | 最高 | Ultracode | — |
 
+Codex 的「持久」（Persistent）思考强度在控件中显示为无穷大图标（∞）。图标沿用宿主的描边颜色，关闭翻译后恢复原图标。
+
 Claude Code 的译名参考 [javaht/claude-desktop-zh-cn](https://github.com/javaht/claude-desktop-zh-cn/blob/25afa23cd37d32ec4f95a640213c2bb19fa4fa8d/resources/frontend-hardcoded-zh-CN.json) 的思考强度菜单。上游的 Extra 对应 Paseo 的 Extra high；上游没有最后一档 Ultra 的译名，本插件在 Claude Code 中将它显示为 Ultracode。
 
 ## 安装和使用
 
-适配 Paseo 0.15.4 至 0.21.x 的桌面版、网页版、原生 iOS 和 Android 客户端。0.17.x 至 0.21.x 可通过内置 `zh-CN` 词表补全界面中文，关闭后可恢复宿主文案。受支持的 0.15 和 0.16 版本也可使用智能体控件汉化。
+适配 Paseo 0.15.4 至 0.22.x 的桌面版、网页版、原生 iOS 和 Android 客户端。0.17.x 至 0.22.x 可通过内置 `zh-CN` 词表补全界面中文，关闭后可恢复宿主文案。受支持的 0.15 和 0.16 版本也可使用智能体控件汉化。
 
 ```sh
-paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.9
+paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.10
 ```
 
 安装后默认开启。将 Paseo 的界面语言设为简体中文，即可看到补译的文案。通过命令中心搜索「Paseo 整体汉化：翻译设置」，或在插件设置中调整翻译开关。网页端开关保存在当前浏览器。原生端开关在本次运行期间有效，重新打开应用后默认开启。关闭翻译、停用或卸载插件可恢复宿主文案。
@@ -41,7 +43,7 @@ Codex 速度选项包括 Normal、Fast 和 Ultrafast，对应翻译为「普通�
 
 插件仅在客户端运行。网页适配器通过现有 Paseo 连接读取智能体标识和提供方元数据。尚无智能体快照时，根据界面显示的模型系列识别 Claude。原生适配器读取宿主控件已携带的提供方。已有智能体优先使用真实提供方，因此 Codex 路由到其他模型时仍使用 Codex 译名。
 
-翻译仅使用本地词典处理已识别的界面文案和控件标签。聊天正文、输入草稿、代码差异、终端输出和模型名称均按宿主原始数据呈现。网页端依赖宿主页面结构。原生端通过 Paseo 的共享 React 元素创建函数处理已识别的控件和菜单，适配 0.15 控件以及 0.16 至 0.21 预先生成的控件项目和提供方选项。
+翻译仅使用本地词典处理已识别的界面文案和控件标签。聊天正文、输入草稿、代码差异、终端输出和模型名称均按宿主原始数据呈现。网页端依赖宿主页面结构。原生端通过 Paseo 的共享 React 元素创建函数处理已识别的控件和菜单，适配 0.15 控件以及 0.16 至 0.22 预先生成的控件项目和提供方选项。
 
 ## 本地开发
 

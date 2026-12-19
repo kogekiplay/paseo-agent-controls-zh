@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import React, { useRef } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { expect, it, vi } from "vitest";
+import { INFINITY_ICON_DATA } from "../shared/thinking-icon";
 
 const require = createRequire(import.meta.url);
 const jsx = require("react/jsx-runtime");
@@ -199,6 +200,45 @@ it.skipIf(!bundlePath).each([
       function QuestionInput({ placeholder }: Record<string, any>) {
         return jsx.jsx("NativeQuestionInput", { placeholder });
       }
+      const BRAIN_ICON = {
+        name: "brain",
+        size: 24,
+        node: [
+          ["path", { d: "M12 18V5", key: "a" }],
+          ["path", { d: "M15 13a4 4 0 0 1-3-4", key: "b" }],
+        ],
+      };
+      const LucideBase = rawReact.forwardRef((props: Record<string, unknown>, _ref: unknown) =>
+        jsx.jsx("NativeBundleLucideSvg", props));
+      const ThinkingBrainIcon = rawReact.forwardRef((props: Record<string, unknown>, ref: unknown) =>
+        rawReact.createElement(LucideBase, { ref, icon: BRAIN_ICON, ...props }));
+      function PersistentControls(props: Record<string, unknown>) {
+        const anchorRef = useRef(null);
+        const item = (props.thinkingItems as any[])[0];
+        const opts = item.choices.map((c: { value: string; label: string }) => ({ id: c.value, label: c.label }));
+        const Icon = item.icon;
+        return jsx.jsxs("NativeView", {
+          children: [
+            jsx.jsx("NativePersistentTrigger", {
+              testID: item.testID, ref: anchorRef, surface: "toolbar",
+              label: item.title, value: "Persistent",
+              children: jsx.jsx(Icon, { size: 16, color: "#111" }),
+            }),
+            jsx.jsx(function PersistentMenu(menuProps: Record<string, any>) {
+              return jsx.jsx("NativePersistentMenu", {
+                children: (menuProps.options as { id: string; label: string }[]).map((opt) =>
+                  jsx.jsx("NativePersistentMenuRow", {
+                    testID: `bundle-opt-${opt.id}`,
+                    children: menuProps.renderOption({ option: opt, selected: opt.id === menuProps.value, onPress: () => {} }),
+                  }, opt.id)),
+              });
+            }, {
+              anchorRef, options: opts, value: item.value, open: true,
+              onOpenChange: () => {}, onSelect: () => {}, renderOption: item.renderOption,
+            }),
+          ],
+        });
+      }
       function QuestionCard() {
         const inputRef = useRef(null);
         return jsx.jsxs("NativeView", {
@@ -308,6 +348,30 @@ it.skipIf(!bundlePath).each([
             testID: "subagents-track-row-facts-codex-2",
             children: "GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)",
           })
+          : null, version === "0.21"
+          ? jsx.jsx(PersistentControls, {
+            provider: "codex",
+            modelSelectorProviders: [],
+            thinkingItems: [{
+              id: "thinking",
+              testID: "agent-thinking-selector",
+              type: "select",
+              title: "Thinking",
+              icon: ThinkingBrainIcon,
+              value: "persistent",
+              choices: [
+                { value: "max", label: "Max" },
+                { value: "persistent", label: "Persistent" },
+              ],
+              renderOption: ({ option }: { option: { id: string; label: string } }) =>
+                jsx.jsx("NativeBundleOptContent", {
+                  label: option.label,
+                  children: jsx.jsx(ThinkingBrainIcon, { size: 16, color: "#111" }),
+                }),
+            }],
+            featureItems: [],
+            glyphs: { label: { size: 20 }, icon: { size: 20 } },
+          })
           : null] }));
       });
       if (usesAsyncLocale) {
@@ -370,6 +434,12 @@ it.skipIf(!bundlePath).each([
           .toEqual([["Ultracode", "持久"], ["极致", "持久"]]);
         expect(app!.root.findByType("NativePersistentFacts").props.children)
           .toBe("GPT-6.3-Astra · 持久 · 完全访问 · 12k / 200k tokens (6%)");
+        expect(app!.root.findByType("NativePersistentTrigger").findByType("NativeBundleLucideSvg").props.icon)
+          .toEqual(INFINITY_ICON_DATA);
+        expect(app!.root.findByProps({ testID: "bundle-opt-max" }).findByType("NativeBundleLucideSvg").props.icon)
+          .toBe(BRAIN_ICON);
+        expect(app!.root.findByProps({ testID: "bundle-opt-persistent" }).findByType("NativeBundleLucideSvg").props.icon)
+          .toEqual(INFINITY_ICON_DATA);
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.label))
         .toEqual(["思考强度", "思考强度"]);
@@ -427,6 +497,10 @@ it.skipIf(!bundlePath).each([
           .toEqual([["Ultra code", "Persistent"], ["Ultra code", "Persistent"]]);
         expect(app!.root.findByType("NativePersistentFacts").props.children)
           .toBe("GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)");
+        expect(app!.root.findByType("NativePersistentTrigger").findByType("NativeBundleLucideSvg").props.icon)
+          .toBe(BRAIN_ICON);
+        expect(app!.root.findByProps({ testID: "bundle-opt-persistent" }).findByType("NativeBundleLucideSvg").props.icon)
+          .toBe(BRAIN_ICON);
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.showToolbarLabel))
         .toEqual([false, false]);
@@ -442,6 +516,10 @@ it.skipIf(!bundlePath).each([
           .toEqual([["Ultracode", "持久"], ["极致", "持久"]]);
         expect(app!.root.findByType("NativePersistentFacts").props.children)
           .toBe("GPT-6.3-Astra · 持久 · 完全访问 · 12k / 200k tokens (6%)");
+        expect(app!.root.findByType("NativePersistentTrigger").findByType("NativeBundleLucideSvg").props.icon)
+          .toEqual(INFINITY_ICON_DATA);
+        expect(app!.root.findByProps({ testID: "bundle-opt-persistent" }).findByType("NativeBundleLucideSvg").props.icon)
+          .toEqual(INFINITY_ICON_DATA);
       }
       if (usesModern) {
         expect(app!.root.findByType("NativeAntigravityThinking").props.value).toBe("极高");
@@ -471,6 +549,10 @@ it.skipIf(!bundlePath).each([
           .toEqual([["Ultra code", "Persistent"], ["Ultra code", "Persistent"]]);
         expect(app!.root.findByType("NativePersistentFacts").props.children)
           .toBe("GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)");
+        expect(app!.root.findByType("NativePersistentTrigger").findByType("NativeBundleLucideSvg").props.icon)
+          .toBe(BRAIN_ICON);
+        expect(app!.root.findByProps({ testID: "bundle-opt-persistent" }).findByType("NativeBundleLucideSvg").props.icon)
+          .toBe(BRAIN_ICON);
       }
       if (usesModern) {
         expect(app!.root.findByType("NativeAntigravityThinking").props.value).toBe("Extra");

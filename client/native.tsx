@@ -1,5 +1,6 @@
 import React, {
   createContext,
+  forwardRef,
   useCallback,
   useContext,
   useState,
@@ -21,6 +22,12 @@ import {
   type TranslationContext,
 } from "../shared/translations";
 import { BOLT_SIZE, BOLT_OFFSET } from "../shared/speed-icon";
+import {
+  INFINITY_ICON_DATA,
+  INFINITY_ICON_NODE,
+  isPersistentThinkingLabel,
+  isPersistentThinkingValue,
+} from "../shared/thinking-icon";
 import type { TranslationController } from "./web";
 
 type Props = Record<string, unknown>;
@@ -29,6 +36,7 @@ type Scope = TranslationContext & {
   kind: "controls" | "thinking" | "mode" | "speed" | "feature" | "question" | "none";
   surface?: "toolbar" | "sheet";
   foldedModel?: boolean;
+  persistentIcon?: boolean;
 };
 type Module = Record<PropertyKey, unknown>;
 const ScopeContext = createContext<Scope>({ kind: "none" });
@@ -37,6 +45,7 @@ const THINKING = new Set(["agent-thinking-selector", "agent-controls-thinking"])
 const SPEED_MENU_MIN_WIDTH = 160;
 const CONTROL_TEXT = ["label", "value", "accessibilityLabel", "title", "placeholder", "searchPlaceholder"] as const;
 const NONE: Scope = { kind: "none" };
+const PERSISTENT_SCOPE: Scope = { kind: "thinking", thinking: true, persistentIcon: true };
 
 function record(value: unknown): value is Props {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -106,6 +115,10 @@ function isQuestionInput(props: Props): boolean {
 }
 function isQuestionDismiss(props: Props): boolean {
   return props.testID === "question-form-dismiss";
+}
+function isBrainIconElement(props: Props): boolean {
+  if (record(props.icon) && props.icon.name === "brain" && Array.isArray(props.icon.node)) return true;
+  return Array.isArray(props.iconNode) && props.iconNode.length > 1;
 }
 function translateElementText(node: unknown, translator: (value: string) => string): unknown {
   if (typeof node === "string") return translator(node);
@@ -222,6 +235,7 @@ function mode(value: unknown, provider?: string): unknown {
 }
 type SpeedIconProps = { size?: number; color?: string; strokeWidth?: number; fill?: string };
 type SpeedIcon = ComponentType<SpeedIconProps>;
+type RenderOptionFn = (...args: unknown[]) => unknown;
 const doubleBoltIcons = new WeakMap<SpeedIcon, SpeedIcon>();
 
 function doubleBoltIcon(Icon: SpeedIcon): SpeedIcon {
@@ -241,22 +255,67 @@ function doubleBoltIcon(Icon: SpeedIcon): SpeedIcon {
   doubleBoltIcons.set(Icon, DoubleBolt);
   return DoubleBolt;
 }
-function composerItem(value: unknown, provider?: string): unknown {
+function persistentIconWrapper(create: Factory) {
+  const iconCache = new WeakMap<object, ComponentType<Props>>();
+  const renderOptionCache = new WeakMap<RenderOptionFn, RenderOptionFn>();
+
+  function persistentIcon(Icon: ComponentType<Props>): ComponentType<Props> {
+    const key = Icon as unknown as object;
+    const existing = iconCache.get(key);
+    if (existing) return existing;
+    const PersistentThinkingIcon = forwardRef<unknown, Props>(function PersistentThinkingIcon(props, ref) {
+      return create(
+        ScopeContext.Provider,
+        { value: PERSISTENT_SCOPE },
+        create(Icon, ref != null ? { ...props, ref } : props),
+      ) as ReactNode;
+    }) as unknown as ComponentType<Props>;
+    iconCache.set(key, PersistentThinkingIcon);
+    iconCache.set(PersistentThinkingIcon as unknown as object, PersistentThinkingIcon);
+    return PersistentThinkingIcon;
+  }
+
+  function wrapThinkingRenderOption(renderOption: RenderOptionFn): RenderOptionFn {
+    const existing = renderOptionCache.get(renderOption);
+    if (existing) return existing;
+    const wrapped: RenderOptionFn = (arg: unknown, ...rest: unknown[]) => {
+      const rendered = renderOption(arg, ...rest);
+      if (!record(arg) || !record(arg.option)) return rendered;
+      const option = arg.option;
+      if (!isPersistentThinkingValue(option.id)
+        && !isPersistentThinkingValue(option.value)
+        && !isPersistentThinkingLabel(option.label)) return rendered;
+      return create(ScopeContext.Provider, { value: PERSISTENT_SCOPE }, rendered);
+    };
+    renderOptionCache.set(renderOption, wrapped);
+    renderOptionCache.set(wrapped, wrapped);
+    return wrapped;
+  }
+
+  return { persistentIcon, wrapThinkingRenderOption };
+}
+type PersistentIconHelpers = ReturnType<typeof persistentIconWrapper>;
+function composerItem(value: unknown, helpers: PersistentIconHelpers, provider?: string): unknown {
   if (!record(value) || !["select", "toggle", "action"].includes(String(value.type))) return value;
   const kind = controlKind(value);
   if (!kind) return value;
   const scope = scoped(kind, provider);
   const ultrafast = kind === "speed" && value.type === "select" && value.value === "ultrafast";
+  const persistent = kind === "thinking" && value.type === "select" && isPersistentThinkingValue(value.value);
   return {
     ...displayProps(value, scope),
     tooltip: text(value.tooltip, scope),
     ...(ultrafast && (typeof value.icon === "function" || record(value.icon))
       ? { icon: doubleBoltIcon(value.icon as SpeedIcon) } : {}),
+    ...(persistent && (typeof value.icon === "function" || record(value.icon))
+      ? { icon: helpers.persistentIcon(value.icon as ComponentType<Props>) } : {}),
     ...(value.type === "select" ? {
       // `value` is an option ID in 0.16, never display text.
       value: value.value,
       valueLabel: text(value.valueLabel, scope),
       choices: options(value.choices, scope, "value"),
+      ...(kind === "thinking" && typeof value.renderOption === "function"
+        ? { renderOption: helpers.wrapThinkingRenderOption(value.renderOption as RenderOptionFn) } : {}),
     } : {}),
   };
 }
@@ -270,7 +329,7 @@ function optionControls(value: unknown, scope: TranslationContext): unknown {
     };
   }) };
 }
-function groupProps(props: Props, scope: Scope): Props {
+function groupProps(props: Props, scope: Scope, helpers: PersistentIconHelpers): Props {
   const thinking = { provider: scope.provider, thinking: true };
   const result: Props = { ...props };
   for (const key of ["thinkingOptions", "comboboxThinkingOptions"]) {
@@ -283,7 +342,9 @@ function groupProps(props: Props, scope: Scope): Props {
     result.features = props.features.map((item: unknown) => feature(item, scope));
   }
   for (const key of ["thinkingItems", "featureItems"]) {
-    if (Array.isArray(props[key])) result[key] = props[key].map((item) => composerItem(item, scope.provider));
+    if (Array.isArray(props[key])) {
+      result[key] = props[key].map((item) => composerItem(item, helpers, scope.provider));
+    }
   }
   if ("optionControls" in props) result.optionControls = optionControls(props.optionControls, scope);
   if ("modeOptions" in props) result.modeOptions = options(props.modeOptions, scope);
@@ -350,6 +411,7 @@ export function installNative(): TranslationController {
     ["createElement", reactModule.createElement as Factory],
   ]);
   const create = originals.get("createElement")!;
+  const persistentHelpers = persistentIconWrapper(create);
   const subscribe = (listener: () => void) => {
     if (disposed) return () => {};
     listeners.add(listener);
@@ -402,20 +464,30 @@ export function installNative(): TranslationController {
       if (group && isFoldedModel(props)) scope.foldedModel = true;
       let translated = props;
       if (group) {
-        if (active) translated = groupProps(props, scope);
+        if (active) translated = groupProps(props, scope, persistentHelpers);
       } else if (control) {
         scope = scoped(control, inherited.provider);
         scope.surface = props.surface === "toolbar" || props.surface === "sheet"
           ? props.surface : inherited.surface;
         if (record(props.ref)) anchors.set(props.ref, scope);
-        if (active) translated = displayProps(props, scope, true);
+        if (active) {
+          translated = displayProps(props, scope, true);
+          if (control === "thinking" && isPersistentThinkingLabel(props.value)) {
+            scope = { ...scope, persistentIcon: true };
+            if (typeof props.icon === "function" || record(props.icon)) {
+              translated = { ...translated, icon: persistentHelpers.persistentIcon(props.icon as ComponentType<Props>) };
+            }
+          }
+        }
       } else if (isMenu(props)) {
         const owner = anchors.get(props.anchorRef as object);
         // Model browsers also use Combobox. Only registered Agent controls own a
         // translated menu; the remaining menu tree gets an explicit empty scope.
         // TooltipTrigger(asChild) wraps the trigger ref in a callback, so fall
         // back to the inherited provider when the trigger could not update it.
-        scope = owner ? { ...owner, provider: owner.provider ?? inherited.provider } : NONE;
+        scope = owner
+          ? { ...owner, provider: owner.provider ?? inherited.provider, persistentIcon: false }
+          : NONE;
         if (active && owner) {
           translated = {
             ...displayProps(props, scope),
@@ -423,10 +495,21 @@ export function installNative(): TranslationController {
             ...("value" in props ? { value: props.value } : {}),
             options: options(props.options, scope),
             header: header(props.header, scope),
+            ...(owner.kind === "thinking" && typeof props.renderOption === "function"
+              ? { renderOption: persistentHelpers.wrapThinkingRenderOption(props.renderOption as RenderOptionFn) }
+              : {}),
           };
           if (owner.kind === "speed") {
             const hostMinWidth = typeof props.desktopMinWidth === "number" ? props.desktopMinWidth : 0;
             translated.desktopMinWidth = Math.max(SPEED_MENU_MIN_WIDTH, hostMinWidth);
+          }
+        }
+      } else if (isBrainIconElement(props)) {
+        if (active && inherited.persistentIcon) {
+          if (record(props.icon) && props.icon.name === "brain" && Array.isArray(props.icon.node)) {
+            translated = { ...props, icon: INFINITY_ICON_DATA };
+          } else if (Array.isArray(props.iconNode)) {
+            translated = { ...props, iconNode: INFINITY_ICON_NODE };
           }
         }
       } else if (isFactsLine(props)) {
@@ -530,6 +613,7 @@ export function installNative(): TranslationController {
             anchors.set(props.ref, scoped(control));
           }
           if (groupKind(props) || control || isFoldedModelLabel(props) || isFactsLine(props)
+            || isBrainIconElement(props)
             || isToolBadge(props) || isToolGroupBadge(props)
             || isToolSheetHeader(props) || isToolGroupSheetHeader(props)
             || isQuestionCard(props) || isQuestionNavTab(props) || isQuestionNavItem(props)

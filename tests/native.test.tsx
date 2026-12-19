@@ -1,10 +1,11 @@
-import React, { createRef, useRef, useState, type ReactNode } from "react";
+import React, { createRef, forwardRef, useRef, useState, type ReactNode } from "react";
 import JsxRuntime from "react/jsx-runtime";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Yoga from "yoga-layout";
 import { installNative } from "../client/native";
 import type { TranslationController } from "../client/web";
+import { INFINITY_ICON_DATA, INFINITY_ICON_NODE } from "../shared/thinking-icon";
 
 const nativeMetrics = vi.hoisted(() => ({ fontScale: 1 }));
 vi.mock("react-native", () => ({
@@ -1175,6 +1176,170 @@ describe("native render adapter", () => {
     } finally {
       Object.defineProperty(rawJsx, "jsx", descriptor);
     }
+  });
+
+  it("replaces brain icon with infinity for persistent thinking trigger, cached renderOption rows, and v0 iconNode, then restores on disable/dispose", async () => {
+    const BRAIN_ICON_DATA = {
+      name: "brain",
+      size: 24,
+      node: [
+        ["path", { d: "M12 18V5", key: "a" }],
+        ["path", { d: "M15 13a4 4 0 0 1-3-4", key: "b" }],
+      ],
+    };
+    const CHECK_ICON_DATA = {
+      name: "check",
+      size: 24,
+      node: [["path", { d: "M20 6 9 17l-5-5", key: "c" }]],
+    };
+    const LucideIconBase = forwardRef<unknown, Record<string, unknown>>(function LucideIconBase(props, _ref) {
+      return rawJsx.jsx("NativeLucideSvg", props);
+    });
+    const ThinkingIcon = forwardRef<unknown, Record<string, unknown>>(function ThinkingIcon(props, ref) {
+      return rawReact.createElement(LucideIconBase, { ref, icon: BRAIN_ICON_DATA, ...props });
+    });
+    const CheckIcon = forwardRef<unknown, Record<string, unknown>>(function CheckIcon(props, ref) {
+      return rawReact.createElement(LucideIconBase, { ref, icon: CHECK_ICON_DATA, ...props });
+    });
+    const LegacyBrainIcon = (props: Record<string, unknown>) =>
+      rawReact.createElement(LucideIconBase, { iconNode: BRAIN_ICON_DATA.node, ...props });
+
+    function DensityIcon({ icon: Icon, size, color }: {
+      icon: React.ComponentType<Record<string, unknown>>; size: string; color: string;
+    }) {
+      return rawJsx.jsx(Icon, { size: size === "md" ? 16 : 14, color, strokeWidth: 2 });
+    }
+    // Mirrors Paseo 0.21.6 mod 3604 `c(o)` where React Compiler caches leadingSlot across renders.
+    function CachedThinkingOptionRow({ option, selected: isSelected }: {
+      option: { id: string; label: string }; selected: boolean;
+    }) {
+      const slotRef = useRef<ReactNode>(null);
+      if (slotRef.current === null) {
+        slotRef.current = rawJsx.jsx(DensityIcon, { icon: ThinkingIcon, size: "md", color: "foreground" });
+      }
+      return rawJsx.jsxs("NativeOptionRow", {
+        testID: `opt-${option.id}`,
+        label: option.label,
+        children: [
+          slotRef.current,
+          isSelected ? rawJsx.jsx(DensityIcon, { icon: CheckIcon, size: "md", color: "foregroundMuted" }) : null,
+        ],
+      });
+    }
+    function TriggerIconHost({ icon: Icon, ...props }: Record<string, any>) {
+      return rawJsx.jsxs("NativeThinkingTrigger", {
+        testID: props.testID,
+        value: props.value,
+        children: [Icon ? rawJsx.jsx(Icon, { size: 16, color: "#eee", strokeWidth: 1.75 }) : null],
+      });
+    }
+    function NativeThinkingHost(props: Record<string, any>) {
+      const anchorRef = useRef(null);
+      const item = props.thinkingItems[0];
+      const opts = item.choices.map((c: { value: string; label: string }) => ({ id: c.value, label: c.label }));
+      const selectedChoice = item.choices.find((c: { value: string; label: string }) => c.value === item.value);
+      return rawJsx.jsxs("NativeView", {
+        children: [
+          rawJsx.jsx(TriggerIconHost, {
+            testID: item.testID, ref: anchorRef, surface: "toolbar",
+            icon: item.icon, label: item.title, value: selectedChoice.label,
+          }),
+          rawJsx.jsx(TriggerIconHost, {
+            testID: "agent-controls-thinking", surface: "sheet",
+            icon: LegacyBrainIcon, label: "Thinking", value: props.legacyValue,
+          }),
+          rawJsx.jsx(function ThinkingMenu(menuProps: Record<string, any>) {
+            return rawJsx.jsx("NativeThinkingMenu", {
+              children: (menuProps.options as { id: string; label: string }[]).map((opt) =>
+                rawJsx.jsx("NativeRowSlot", {
+                  children: menuProps.renderOption({ option: opt, selected: opt.id === menuProps.value, onPress: () => {} }),
+                }, opt.id)),
+            });
+          }, {
+            anchorRef, options: opts, value: item.value, open: true,
+            onOpenChange: () => {}, onSelect: () => {}, renderOption: item.renderOption,
+          }),
+        ],
+      });
+    }
+
+    const renderOption = (arg: { option: { id: string; label: string }; selected: boolean }) =>
+      rawJsx.jsx(CachedThinkingOptionRow, { option: arg.option, selected: arg.selected });
+
+    const makeTree = (thinkingValue: string, legacyValue = "Persistent") => rawJsx.jsx(NativeThinkingHost, {
+      provider: "codex",
+      modelSelectorProviders: [],
+      legacyValue,
+      thinkingItems: [{
+        id: "thinking",
+        testID: "agent-thinking-selector",
+        type: "select",
+        title: "Thinking",
+        icon: ThinkingIcon,
+        value: thinkingValue,
+        choices: [
+          { value: "low", label: "Low" },
+          { value: "max", label: "Max" },
+          { value: "ultra", label: "Ultra" },
+          { value: "persistent", label: "Persistent" },
+        ],
+        renderOption,
+      }],
+      featureItems: [],
+      glyphs: { label: { size: 20 }, icon: { size: 20 } },
+    });
+
+    controller = installNative();
+    await mount(makeTree("persistent", "Persistent"));
+
+    const triggerIcons = () => renderer!.root.findAllByType("NativeThinkingTrigger")
+      .map((trigger) => trigger.findByType("NativeLucideSvg").props);
+    const rowIcon = (id: string) =>
+      renderer!.root.findByProps({ testID: `opt-${id}` }).findAllByType("NativeLucideSvg");
+
+    // Active persistent trigger uses INFINITY_ICON_DATA while preserving size/color/strokeWidth.
+    expect(triggerIcons()[0]).toMatchObject({
+      icon: INFINITY_ICON_DATA, size: 16, color: "#eee", strokeWidth: 1.75,
+    });
+    // Standalone legacy v0 iconNode trigger also switches to INFINITY_ICON_NODE.
+    expect(triggerIcons()[1]).toMatchObject({
+      iconNode: INFINITY_ICON_NODE, size: 16, color: "#eee", strokeWidth: 1.75,
+    });
+
+    // Only the persistent option row uses infinity; other rows keep brain and selected check stays check.
+    expect(rowIcon("low")[0].props.icon).toBe(BRAIN_ICON_DATA);
+    expect(rowIcon("max")[0].props.icon).toBe(BRAIN_ICON_DATA);
+    expect(rowIcon("ultra")[0].props.icon).toBe(BRAIN_ICON_DATA);
+    expect(rowIcon("persistent")).toHaveLength(2);
+    expect(rowIcon("persistent")[0].props.icon).toBe(INFINITY_ICON_DATA);
+    expect(rowIcon("persistent")[1].props.icon).toBe(CHECK_ICON_DATA);
+
+    // Switching selected value to "max" reverts trigger to brain while keeping persistent row as infinity.
+    await act(() => { renderer!.update(makeTree("max", "Max")); });
+    expect(triggerIcons()[0].icon).toBe(BRAIN_ICON_DATA);
+    expect(triggerIcons()[1].iconNode).toBe(BRAIN_ICON_DATA.node);
+    expect(rowIcon("max")[0].props.icon).toBe(BRAIN_ICON_DATA);
+    expect(rowIcon("persistent")[0].props.icon).toBe(INFINITY_ICON_DATA);
+
+    // Switch back to persistent, then disable / re-enable / dispose.
+    await act(() => { renderer!.update(makeTree("persistent", "Persistent")); });
+    expect(triggerIcons()[0].icon).toBe(INFINITY_ICON_DATA);
+    expect(rowIcon("persistent")[0].props.icon).toBe(INFINITY_ICON_DATA);
+
+    await act(() => controller!.setEnabled(false));
+    expect(triggerIcons()[0].icon).toBe(BRAIN_ICON_DATA);
+    expect(triggerIcons()[1].iconNode).toBe(BRAIN_ICON_DATA.node);
+    expect(rowIcon("persistent")[0].props.icon).toBe(BRAIN_ICON_DATA);
+
+    await act(() => controller!.setEnabled(true));
+    expect(triggerIcons()[0].icon).toBe(INFINITY_ICON_DATA);
+    expect(triggerIcons()[1].iconNode).toBe(INFINITY_ICON_NODE);
+    expect(rowIcon("persistent")[0].props.icon).toBe(INFINITY_ICON_DATA);
+
+    await act(() => controller!.dispose());
+    expect(triggerIcons()[0].icon).toBe(BRAIN_ICON_DATA);
+    expect(triggerIcons()[1].iconNode).toBe(BRAIN_ICON_DATA.node);
+    expect(rowIcon("persistent")[0].props.icon).toBe(BRAIN_ICON_DATA);
   });
 
   it("does not remove a later plugin's hook when this plugin is unloaded", () => {

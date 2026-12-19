@@ -2,6 +2,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { install, type TranslationController } from "../client/web";
 import {
+  INFINITY_ICON_PATH,
+  isPersistentThinkingLabel,
+  isPersistentThinkingValue,
+} from "../shared/thinking-icon";
+import {
   translateFactsLine,
   translatePhrase,
   translateQuestionAction,
@@ -85,8 +90,10 @@ describe("UI phrase dictionary", () => {
     expect(translatePhrase("搜索modes...")).toBe("搜索模式…");
     expect(translatePhrase("选择 thinking 选项")).toBe("选择思考强度");
     expect(translatePhrase("选择 thinking 选项（Extra）", { provider: "antigravity" })).toBe("选择思考强度（极高）");
+    expect(translatePhrase("选择思考强度（Persistent）", { thinking: true })).toBe("选择思考强度（持久）");
     expect(translatePhrase("选择 Agent mode")).toBe("选择权限模式");
     expect(translatePhrase("选择 Agent mode（Full access）")).toBe("选择权限模式（完全访问）");
+    expect(translatePhrase("选择权限模式（Full access）")).toBe("选择权限模式（完全访问）");
     expect(translatePhrase("打开 Agent features")).toBe("打开智能体功能");
     expect(translatePhrase("更改模式")).toBe("更改模式");
     expect(translatePhrase("Default Permissions")).toBe("默认权限");
@@ -168,6 +175,14 @@ describe("UI phrase dictionary", () => {
     expect(translateToolLabel("Created agent")).toBe("已创建智能体");
     expect(translateToolLabel("Send message")).toBe("发送消息");
     expect(translateToolLabel("Sent message")).toBe("已发送消息");
+    expect(translateToolLabel("Subscribe to agent")).toBe("订阅智能体");
+    expect(translateToolLabel("Subscribed to agent")).toBe("已订阅智能体");
+    expect(translateToolLabel("Unsubscribe from agent")).toBe("取消订阅智能体");
+    expect(translateToolLabel("Unsubscribed from agent")).toBe("已取消订阅智能体");
+    expect(translateToolLabel("List agent subscriptions")).toBe("列出智能体订阅");
+    expect(translateToolLabel("Listed agent subscriptions")).toBe("已列出智能体订阅");
+    expect(translateToolLabel("Subscribe agent")).toBe("订阅智能体");
+    expect(translateToolLabel("Unsubscribe agent")).toBe("取消订阅智能体");
     expect(translateToolLabel("Check agent")).toBe("查看智能体");
     expect(translateToolLabel("Checked agent")).toBe("已查看智能体");
     expect(translateToolLabel("List agents")).toBe("列出智能体");
@@ -207,6 +222,12 @@ describe("UI phrase dictionary", () => {
       .toBe("读取了 1 个文件 并 已查看智能体");
     expect(translateToolGroupSummary("读取了 1 个文件 并 inspected workspace"))
       .toBe("读取了 1 个文件 并 已查看工作区");
+    expect(translateToolGroupSummary("运行了 1 个命令, 读取了 1 个文件, 并 subscribed to agent"))
+      .toBe("运行了 1 个命令, 读取了 1 个文件, 并 已订阅智能体");
+    expect(translateToolGroupSummary("运行了 1 个命令，取消了任务，并 unsubscribed from agent ×2"))
+      .toBe("运行了 1 个命令，取消了任务，并 已取消订阅智能体 ×2");
+    expect(translateToolGroupSummary("读取了 1 个文件 并 listed agent subscriptions"))
+      .toBe("读取了 1 个文件 并 已列出智能体订阅");
     expect(translateToolGroupSummary("运行了 1 个命令, 读取了 1 个文件, 并 checked agent"))
       .toBe("运行了 1 个命令, 读取了 1 个文件, 并 已查看智能体");
     expect(translateToolGroupSummary("运行了 1 个命令，读取了 1 个文件，并 checked agent ×2"))
@@ -593,6 +614,17 @@ describe("scoped host controls", () => {
         </div>
         <div class="group-details"><span>Created agent</span></div>
       </div>
+      <div id="badge-subscribe" data-testid="tool-call-badge">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div>
+              <span class="primary">Subscribe to agent</span>
+              <span class="secondary">agent-123</span>
+            </div>
+          </button>
+        </div>
+      </div>
       <div id="turn-summary" data-testid="turn-summary">
         <div>
           <button>
@@ -602,12 +634,22 @@ describe("scoped host controls", () => {
         </div>
         <div class="summary-details"><span>Checked agent</span></div>
       </div>
+      <div id="turn-summary-subscribe" data-testid="turn-summary">
+        <div>
+          <button>
+            <div><svg></svg></div>
+            <div><span class="summary-label">读取了 1 个文件，并 subscribed to agent</span></div>
+          </button>
+        </div>
+      </div>
       <span data-testid="tool-call-group-sheet-summary">Created agent ×2</span>`;
 
     controller = install(true);
     expect(query("#badge-file .primary").textContent).toBe("读取");
     expect(query("#badge-file .secondary").textContent).toBe("src/pages/Example.tsx");
     expect(query("#badge-file .details").textContent).toBe("ReadEdit");
+    expect(query("#badge-subscribe .primary").textContent).toBe("订阅智能体");
+    expect(query("#badge-subscribe .secondary").textContent).toBe("agent-123");
 
     expect(query("#badge-shimmer .primary").textContent).toBe("读取");
     expect(query("#badge-shimmer .secondary").textContent).toBe("Read");
@@ -630,6 +672,8 @@ describe("scoped host controls", () => {
     expect(query("#turn-summary .summary-label").textContent)
       .toBe("运行了 1 个命令，读取了 1 个文件，并 已查看智能体");
     expect(query("#turn-summary .summary-details").textContent).toBe("Checked agent");
+    expect(query("#turn-summary-subscribe .summary-label").textContent)
+      .toBe("读取了 1 个文件，并 已订阅智能体");
     expect(query('[data-testid="tool-call-group-sheet-summary"]').textContent).toBe("已创建智能体 ×2");
 
     controller.setEnabled(false);
@@ -640,6 +684,9 @@ describe("scoped host controls", () => {
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
     expect(query("#turn-summary .summary-label").textContent)
       .toBe("运行了 1 个命令，读取了 1 个文件，并 checked agent");
+    expect(query("#badge-subscribe .primary").textContent).toBe("Subscribe to agent");
+    expect(query("#turn-summary-subscribe .summary-label").textContent)
+      .toBe("读取了 1 个文件，并 subscribed to agent");
     expect(query('[data-testid="tool-call-group-sheet-summary"]').textContent).toBe("Created agent ×2");
 
     controller.setEnabled(true);
@@ -657,6 +704,9 @@ describe("scoped host controls", () => {
     expect(query("#tool-group .group-label").textContent).toBe("读取了 2 个文件 和 checked agent");
     expect(query("#turn-summary .summary-label").textContent)
       .toBe("运行了 1 个命令，读取了 1 个文件，并 checked agent");
+    expect(query("#badge-subscribe .primary").textContent).toBe("Subscribe to agent");
+    expect(query("#turn-summary-subscribe .summary-label").textContent)
+      .toBe("读取了 1 个文件，并 subscribed to agent");
   });
 
   it("translates web question form cards without modifying question copy, descriptions, previews or user input", () => {
@@ -940,5 +990,146 @@ describe("scoped host controls", () => {
     expect(query('[data-testid="mode-control"]').textContent).toBe("Full access");
     controller.setEnabled(true);
     expect(controller.getEnabled()).toBe(false);
+  });
+
+  it("replaces brain SVG with infinity for persistent thinking trigger, dropdown option and compact slider, and restores cleanly", async () => {
+    expect(isPersistentThinkingValue("persistent")).toBe(true);
+    expect(isPersistentThinkingValue("Persistent")).toBe(true);
+    expect(isPersistentThinkingValue("max")).toBe(false);
+    expect(isPersistentThinkingLabel("Persistent")).toBe(true);
+    expect(isPersistentThinkingLabel(" 持久 ")).toBe(true);
+    expect(isPersistentThinkingLabel("Max")).toBe(false);
+
+    const brainSvg = (id: string, stroke = "currentColor") => `
+      <svg id="${id}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="${stroke}">
+        <path d="M12 18V5" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M15 13a4 4 0 0 1-3-4" stroke="${stroke}" stroke-width="2" />
+        <path d="M6 18a4 4 0 0 1-2-7" display="inline" stroke="${stroke}" stroke-width="2" />
+      </svg>`;
+    const singlePathSvg = (id: string) => `
+      <svg id="${id}" viewBox="0 0 24 24" width="14" height="14" fill="none">
+        <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="2" />
+      </svg>`;
+
+    document.body.innerHTML = `
+      <section data-testid="message-input-root">
+        <button data-testid="agent-thinking-selector" aria-label="Select thinking option (Persistent)">
+          ${brainSvg("trigger-brain", "rgb(240, 240, 240)")}
+          <span class="trigger-label">Persistent</span>
+          ${singlePathSvg("trigger-chevron")}
+        </button>
+        <button id="icon-only-trigger" data-testid="agent-thinking-selector" aria-label="选择思考强度（Persistent）">
+          ${brainSvg("icon-only-brain")}
+        </button>
+      </section>
+      <div data-testid="agent-controls-model-sheet" role="dialog">
+        <div data-testid="agent-controls-settings-list">
+          <div class="slider-card">
+            <div class="slider-header">
+              <div class="slider-leading">${brainSvg("slider-brain")}</div>
+              <span class="slider-title">Thinking</span>
+              <span class="slider-value">Persistent</span>
+            </div>
+            <div data-testid="agent-controls-thinking" aria-label="Thinking">
+              <button data-testid="agent-controls-thinking-max">Max</button>
+              <button data-testid="agent-controls-thinking-persistent">Persistent</button>
+            </div>
+          </div>
+        </div>
+      </div>`;
+
+    controller = install(true);
+
+    const expectInfinity = (svgId: string) => {
+      const svg = query(`#${svgId}`);
+      const paths = Array.from(svg.querySelectorAll("path"));
+      expect(paths).toHaveLength(4);
+      expect(paths.slice(0, 3).every((p) => p.getAttribute("display") === "none")).toBe(true);
+      expect(paths[3].getAttribute("d")).toBe(INFINITY_ICON_PATH);
+      expect(paths[3].getAttribute("fill")).toBe("none");
+      expect(paths[3].getAttribute("display")).toBeNull();
+      return paths;
+    };
+    const expectBrain = (svgId: string) => {
+      const svg = query(`#${svgId}`);
+      const paths = Array.from(svg.querySelectorAll("path"));
+      expect(paths).toHaveLength(3);
+      expect(paths[0].getAttribute("display")).toBeNull();
+      expect(paths[1].getAttribute("display")).toBeNull();
+      expect(paths[2].getAttribute("display")).toBe("inline");
+    };
+
+    const triggerPaths = expectInfinity("trigger-brain");
+    expect(triggerPaths[3].getAttribute("stroke")).toBe("rgb(240, 240, 240)");
+    expect(query("#icon-only-trigger").getAttribute("aria-label")).toBe("选择思考强度（持久）");
+    expectInfinity("icon-only-brain");
+    expect(query("#trigger-chevron").querySelectorAll("path")).toHaveLength(1);
+    expect(query("#trigger-chevron path").getAttribute("d")).toBe("m6 9 6 6 6-6");
+    expectInfinity("slider-brain");
+
+    // Open thinking dropdown menu: only the Persistent option row gets infinity; check SVG untouched.
+    activate('[data-testid="agent-thinking-selector"]');
+    const portal = menu(`
+      <div role="option" aria-label="Low">${brainSvg("opt-low")}<span>Low</span></div>
+      <div role="option" aria-label="Max">${brainSvg("opt-max")}<span>Max</span></div>
+      <div role="option" aria-label="Ultra">${brainSvg("opt-ultra")}<span>Ultra</span></div>
+      <div role="option" aria-label="Persistent" aria-selected="true">
+        ${brainSvg("opt-persistent")}<span>Persistent</span>${singlePathSvg("opt-check")}
+      </div>`);
+    await settle();
+    expectBrain("opt-low");
+    expectBrain("opt-max");
+    expectBrain("opt-ultra");
+    expectInfinity("opt-persistent");
+    expect(query("#opt-check").querySelectorAll("path")).toHaveLength(1);
+    expect(query("#opt-check path").getAttribute("d")).toBe("m6 9 6 6 6-6");
+
+    // Switching trigger and slider away from Persistent restores brain SVGs.
+    const trigger = query('[data-testid="agent-thinking-selector"]');
+    trigger.setAttribute("aria-label", "Select thinking option (Max)");
+    query(".trigger-label").textContent = "Max";
+    query(".slider-value").textContent = "Max";
+    await settle();
+    expectBrain("trigger-brain");
+    expectBrain("slider-brain");
+    expectInfinity("opt-persistent");
+
+    // Switching back to Persistent restores infinity.
+    trigger.setAttribute("aria-label", "Select thinking option (Persistent)");
+    query(".trigger-label").textContent = "Persistent";
+    query(".slider-value").textContent = "Persistent";
+    await settle();
+    expectInfinity("trigger-brain");
+    expectInfinity("slider-brain");
+
+    // Disabling and re-enabling restores and re-applies cleanly.
+    controller.setEnabled(false);
+    expectBrain("trigger-brain");
+    expectBrain("icon-only-brain");
+    expect(query("#icon-only-trigger").getAttribute("aria-label")).toBe("选择思考强度（Persistent）");
+    expectBrain("slider-brain");
+    expectBrain("opt-persistent");
+
+    controller.setEnabled(true);
+    expectInfinity("trigger-brain");
+    expectInfinity("icon-only-brain");
+    expect(query("#icon-only-trigger").getAttribute("aria-label")).toBe("选择思考强度（持久）");
+    expectInfinity("slider-brain");
+    portal.remove();
+    activate('[data-testid="agent-thinking-selector"]');
+    const reopened = menu(`
+      <div role="option" aria-label="Max">${brainSvg("opt-max-2")}<span>Max</span></div>
+      <div role="option" aria-label="Persistent">${brainSvg("opt-persistent-2")}<span>Persistent</span></div>`);
+    await settle();
+    expectBrain("opt-max-2");
+    expectInfinity("opt-persistent-2");
+
+    controller.dispose();
+    expectBrain("trigger-brain");
+    expectBrain("icon-only-brain");
+    expect(query("#icon-only-trigger").getAttribute("aria-label")).toBe("选择思考强度（Persistent）");
+    expectBrain("slider-brain");
+    expectBrain("opt-persistent-2");
+    reopened.remove();
   });
 });

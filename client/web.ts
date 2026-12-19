@@ -11,6 +11,12 @@ import {
   type TranslationContext,
 } from "../shared/translations";
 import { BOLT_SIZE, BOLT_OFFSET } from "../shared/speed-icon";
+import {
+  INFINITY_ICON_PATH,
+  INFINITY_ICON_SIZE,
+  isPersistentThinkingLabel,
+  PERSISTENT_LABEL,
+} from "../shared/thinking-icon";
 
 // Browser-only types stay here; neither the plugin nor native clients need lib.dom.
 declare class Node {
@@ -90,8 +96,12 @@ const MENUS = '[data-testid="combobox-desktop-container"],[role="dialog"],[aria-
 const TOOLTIP = '[role="tooltip"]';
 const TOOLTIP_OWNER = "data-paseo-agent-controls-zh-tooltip";
 const SPEED_CONTROL = '[data-testid="agent-feature-service_tier"]';
+const THINKING_TRIGGERS = '[data-testid="agent-thinking-selector"],[data-testid="agent-controls-thinking"]';
+const THINKING_OPTION_ROWS = '[role="option"],[role="menuitem"],[role="radio"],[role="button"],button';
 const SINGLE_BOLT_VIEW_BOX = `0 0 ${BOLT_SIZE} ${BOLT_SIZE}`;
 const DOUBLE_BOLT_VIEW_BOX = `${-BOLT_OFFSET} 0 ${BOLT_SIZE + BOLT_OFFSET} ${BOLT_SIZE}`;
+const INFINITY_VIEW_BOX = `0 0 ${INFINITY_ICON_SIZE} ${INFINITY_ICON_SIZE}`;
+const PERSISTENT_ARIA = `选择思考强度（${PERSISTENT_LABEL}）`;
 const SURFACES = `${CONTROLS},${FOLDED_THINKING},${FACTS},${TOOL_SURFACES},${QUESTION_CARD},${MENUS},${TOOLTIP}`;
 const PROVIDER_SIGNALS = '[data-testid^="workspace-tab-agent_"],[data-testid="combined-model-selector"],[data-testid="agent-controls-model"]';
 const EXCLUDED = 'input,textarea,[contenteditable="true"],pre,code,script,style,svg';
@@ -132,6 +142,10 @@ export function install(
   const attributeChanges = new Map<Element, Map<string, Change>>();
   const speedIcons = new Map<Element, {
     original: Element; front: Element; width: Change; height: string;
+  }>();
+  const thinkingIcons = new Map<Element, {
+    originals: { element: Element; display: string | null }[];
+    infinity: Element;
   }>();
   const listeners = new Set<() => void>();
 
@@ -197,6 +211,7 @@ export function install(
     textChanges.clear();
     attributeChanges.clear();
     for (const svg of speedIcons.keys()) restoreSpeedIcon(svg);
+    for (const svg of thinkingIcons.keys()) restoreThinkingIcon(svg);
   }
   function restoreSpeedIcon(svg: Element) {
     const change = speedIcons.get(svg)!;
@@ -252,6 +267,110 @@ export function install(
     }
     for (const svg of speedIcons.keys()) {
       if (!active.has(svg)) restoreSpeedIcon(svg);
+    }
+  }
+  function directPaths(svg: Element): Element[] {
+    return elementChildren(svg).filter((node) => node.matches("path"));
+  }
+  function syncThinkingPathStyle(infinity: Element, original: Element) {
+    for (const attr of ["stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-opacity"]) {
+      const value = original.getAttribute(attr);
+      if (value === null) infinity.removeAttribute(attr);
+      else if (infinity.getAttribute(attr) !== value) infinity.setAttribute(attr, value);
+    }
+    if (infinity.getAttribute("fill") !== "none") infinity.setAttribute("fill", "none");
+  }
+  function findBrainSvg(container: Element): Element | null {
+    for (const svg of Array.from(container.querySelectorAll("svg"))) {
+      if (thinkingIcons.has(svg)) return svg;
+      // Lucide Brain has 8 <path> elements on a 24x24 viewBox; ChevronDown and
+      // Check each have 1, preventing accidental replacement of arrows or checks.
+      if (svg.getAttribute("viewBox") === INFINITY_VIEW_BOX && directPaths(svg).length > 1) {
+        return svg;
+      }
+    }
+    return null;
+  }
+  function restoreThinkingIcon(svg: Element) {
+    const change = thinkingIcons.get(svg);
+    if (!change) return;
+    change.infinity.remove();
+    for (const { element, display } of change.originals) {
+      if (display === null) element.removeAttribute("display");
+      else element.setAttribute("display", display);
+    }
+    thinkingIcons.delete(svg);
+  }
+  function applyThinkingIcon(svg: Element, active: Set<Element>) {
+    const existing = thinkingIcons.get(svg);
+    if (existing && svg.contains(existing.infinity)
+      && existing.originals.every(({ element }) => svg.contains(element))) {
+      for (const { element } of existing.originals) {
+        if (element.getAttribute("display") !== "none") element.setAttribute("display", "none");
+      }
+      syncThinkingPathStyle(existing.infinity, existing.originals[0].element);
+      active.add(svg);
+      return;
+    }
+    if (existing) restoreThinkingIcon(svg);
+    if (svg.getAttribute("viewBox") !== INFINITY_VIEW_BOX) return;
+    const paths = directPaths(svg);
+    if (paths.length <= 1) return;
+    const infinity = paths[0].cloneNode(true) as Element;
+    infinity.removeAttribute("id");
+    infinity.removeAttribute("display");
+    infinity.setAttribute("d", INFINITY_ICON_PATH);
+    syncThinkingPathStyle(infinity, paths[0]);
+    const originals = paths.map((element) => {
+      const display = element.getAttribute("display");
+      element.setAttribute("display", "none");
+      return { element, display };
+    });
+    svg.appendChild(infinity);
+    thinkingIcons.set(svg, { originals, infinity });
+    active.add(svg);
+  }
+  function updateThinkingIcons() {
+    const active = new Set<Element>();
+    for (const control of Array.from(document.querySelectorAll(THINKING_TRIGGERS))) {
+      const translatedAria = translatePhrase(
+        control.getAttribute("aria-label") ?? "",
+        { thinking: true },
+      ).trim();
+      if (translatedAria === PERSISTENT_ARIA || isPersistentThinkingLabel(control.textContent)) {
+        const svg = findBrainSvg(control);
+        if (svg) applyThinkingIcon(svg, active);
+      }
+      // Compact 0.19+ AgentSheetHome sliderCard renders sliderHeader as the
+      // preceding sibling of SteppedSlider[data-testid="agent-controls-thinking"].
+      if (control.getAttribute("data-testid") === "agent-controls-thinking") {
+        const card = control.parentElement;
+        const header = card ? elementChildren(card)[0] : null;
+        if (header && header !== control
+          && elementChildren(header).some((child) => isPersistentThinkingLabel(child.textContent))) {
+          const svg = findBrainSvg(header);
+          if (svg) applyThinkingIcon(svg, active);
+        }
+      }
+    }
+    const optionContainers: Element[] = [];
+    for (const [menu, owner] of ownedMenus) {
+      if (contextOf(owner).thinking) optionContainers.push(menu);
+    }
+    for (const page of Array.from(document.querySelectorAll('[data-testid="agent-controls-select-page"]'))) {
+      optionContainers.push(page);
+    }
+    for (const container of optionContainers) {
+      for (const row of Array.from(container.querySelectorAll(THINKING_OPTION_ROWS))) {
+        if (row.querySelector('[role="option"],[role="menuitem"],[role="radio"]')) continue;
+        if (!isPersistentThinkingLabel(row.textContent)
+          && !isPersistentThinkingLabel(row.getAttribute("aria-label"))) continue;
+        const svg = findBrainSvg(row);
+        if (svg) applyThinkingIcon(svg, active);
+      }
+    }
+    for (const svg of thinkingIcons.keys()) {
+      if (!active.has(svg)) restoreThinkingIcon(svg);
     }
   }
   function translateText(node: Text, context: TranslationContext) {
@@ -548,6 +667,7 @@ export function install(
         walk(root, context);
       }
       updateSpeedIcons();
+      updateThinkingIcons();
     } finally {
       if (!disposed) observe();
     }

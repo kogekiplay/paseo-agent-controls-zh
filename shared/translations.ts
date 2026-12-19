@@ -1,3 +1,5 @@
+import { PERSISTENT_LABEL } from "./thinking-icon";
+
 export const ULTRAFAST_LABEL = "超级快速";
 
 /** Exact UI phrases only. New providers can reuse these without changing their IDs. */
@@ -15,7 +17,7 @@ export const phrases: Readonly<Record<string, string>> = {
   "Ultra": "极致",
   "Ultra code": "极致",
   "Ultra Code": "极致",
-  "Persistent": "持久",
+  "Persistent": PERSISTENT_LABEL,
   "Minimal": "最低",
   "None": "无",
   "Off": "关闭",
@@ -131,9 +133,9 @@ const patterns: readonly [RegExp, (match: RegExpMatchArray, context: Translation
   [/^Fast mode:\s*(.+)$/, (m, context) => `快速模式：${translatePhrase(m[1], context)}`],
   [/^Plan mode:\s*(.+)$/, (m, context) => `计划模式：${translatePhrase(m[1], context)}`],
   [/^Ultracode:\s*(.+)$/i, (m, context) => `Ultracode：${translatePhrase(m[1], context)}`],
-  [/^(?:Select thinking option|选择 thinking 选项)\s*[（(](.+)[）)]$/,
+  [/^(?:Select thinking option|选择 thinking 选项|选择思考强度)\s*[（(](.+)[）)]$/,
     (m, context) => `选择思考强度（${translatePhrase(m[1], { ...context, thinking: true })}）`],
-  [/^(?:Select agent mode|选择 Agent mode)\s*[（(](.+)[）)]$/,
+  [/^(?:Select agent mode|选择 Agent mode|选择权限模式)\s*[（(](.+)[）)]$/,
     (m, context) => `选择权限模式（${translatePhrase(m[1], context)}）`],
 ];
 
@@ -165,7 +167,7 @@ const FACTS_THINKING_TERMS: ReadonlySet<string> = new Set([
   "Unknown", "Max", "Maximum", "Ultra", "Ultra code", "Ultra Code", "Ultracode",
   "Persistent",
   "Minimal", "None", "Off", "On", "Auto", "Automatic", "Adaptive", "Default",
-  "轻度", "低", "中", "高", "极高", "未知", "最大", "最高", "极致", "持久", "最低", "无",
+  "轻度", "低", "中", "高", "极高", "未知", "最大", "最高", "极致", PERSISTENT_LABEL, "最低", "无",
   "关闭", "开启", "自动", "自适应", "默认",
 ]);
 
@@ -237,11 +239,14 @@ export function translateFactsLine(text: string, provider?: string): string {
  * Dedicated tool-call action labels (kept separate from UI control `phrases`
  * so action words like Read/Edit/Write/Search/Task/Shell never leak into
  * unrelated controls). Covers Paseo's buildToolCallDisplayModel,
- * all 68 entries of PASEO_TOOL_CATALOG, and common normalized tool names.
+ * all 71 entries of PASEO_TOOL_CATALOG, and common normalized tool names.
  */
 const PASEO_TOOL_COMPLETED_LABELS: Readonly<Record<string, string>> = {
   "Created agent": "已创建智能体",
   "Sent message": "已发送消息",
+  "Subscribed to agent": "已订阅智能体",
+  "Unsubscribed from agent": "已取消订阅智能体",
+  "Listed agent subscriptions": "已列出智能体订阅",
   "Checked agent": "已查看智能体",
   "Read agent activity": "已读取智能体动态",
   "Listed agents": "已列出智能体",
@@ -331,9 +336,12 @@ export const toolLabels: Readonly<Record<string, string>> = {
   // Module 5599 PASEO_TOOL_CATALOG completed labels (present-tense labels below override shared keys).
   ...PASEO_TOOL_COMPLETED_LABELS,
 
-  // PASEO_TOOL_CATALOG active labels (all 68 entries).
+  // PASEO_TOOL_CATALOG active labels (all 71 entries).
   "Create agent": "创建智能体",
   "Send message": "发送消息",
+  "Subscribe to agent": "订阅智能体",
+  "Unsubscribe from agent": "取消订阅智能体",
+  "List agent subscriptions": "列出智能体订阅",
   "Check agent": "查看智能体",
   "Read agent activity": "读取智能体动态",
   "List agents": "列出智能体",
@@ -423,6 +431,8 @@ export const toolLabels: Readonly<Record<string, string>> = {
   "Invoke subagent": "启动子智能体",
   "Define subagent": "定义子智能体",
   "Manage subagents": "管理子智能体",
+  "Subscribe agent": "订阅智能体",
+  "Unsubscribe agent": "取消订阅智能体",
   "Manage task": "管理任务",
   "Schedule": "定时任务",
   "Run workflow": "运行工作流",
