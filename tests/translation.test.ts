@@ -91,9 +91,15 @@ describe("UI phrase dictionary", () => {
     expect(translatePhrase("选择 thinking 选项")).toBe("选择思考强度");
     expect(translatePhrase("选择 thinking 选项（Extra）", { provider: "antigravity" })).toBe("选择思考强度（极高）");
     expect(translatePhrase("选择思考强度（Persistent）", { thinking: true })).toBe("选择思考强度（持久）");
+    expect(translatePhrase("选择思考选项（Persistent）", { thinking: true })).toBe("选择思考选项（持久）");
+    expect(translatePhrase("选择思考选项（Max）", { provider: "claude" })).toBe("选择思考选项（最高）");
+    expect(translatePhrase("选择思考选项（Max）", { provider: "codex" })).toBe("选择思考选项（最大）");
+    expect(translatePhrase("选择思考选项（持久）", { thinking: true })).toBe("选择思考选项（持久）");
     expect(translatePhrase("选择 Agent mode")).toBe("选择权限模式");
     expect(translatePhrase("选择 Agent mode（Full access）")).toBe("选择权限模式（完全访问）");
     expect(translatePhrase("选择权限模式（Full access）")).toBe("选择权限模式（完全访问）");
+    expect(translatePhrase("选择智能体模式（Full access）")).toBe("选择智能体模式（完全访问）");
+    expect(translatePhrase("选择智能体模式（完全访问）")).toBe("选择智能体模式（完全访问）");
     expect(translatePhrase("打开 Agent features")).toBe("打开智能体功能");
     expect(translatePhrase("更改模式")).toBe("更改模式");
     expect(translatePhrase("Default Permissions")).toBe("默认权限");
@@ -1131,5 +1137,72 @@ describe("scoped host controls", () => {
     expectBrain("slider-brain");
     expectBrain("opt-persistent-2");
     reopened.remove();
+  });
+
+  it("translates Paseo 0.23.0 iconOnly selectWithValue aria-label and switches to infinity icon", async () => {
+    const brainSvg = (id: string) => `
+      <svg id="${id}" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor">
+        <path d="M12 18V5" stroke="currentColor" stroke-width="2" />
+        <path d="M15 13a4 4 0 0 1-3-4" stroke="currentColor" stroke-width="2" />
+        <path d="M6 18a4 4 0 0 1-2-7" stroke="currentColor" stroke-width="2" />
+      </svg>`;
+
+    document.body.innerHTML = `
+      <section data-testid="message-input-root">
+        <button id="v023-icon-only" data-testid="agent-thinking-selector" aria-label="选择思考选项（Persistent）">
+          ${brainSvg("v023-brain")}
+        </button>
+        <button id="v023-mode" data-testid="mode-control" aria-label="选择智能体模式（Full access）">
+          <span>Full access</span>
+        </button>
+      </section>`;
+
+    controller = install(true);
+
+    const expectInfinity = (svgId: string) => {
+      const paths = Array.from(query(`#${svgId}`).querySelectorAll("path"));
+      expect(paths).toHaveLength(4);
+      expect(paths.slice(0, 3).every((p) => p.getAttribute("display") === "none")).toBe(true);
+      expect(paths[3].getAttribute("d")).toBe(INFINITY_ICON_PATH);
+      expect(paths[3].getAttribute("fill")).toBe("none");
+    };
+    const expectBrain = (svgId: string) => {
+      const paths = Array.from(query(`#${svgId}`).querySelectorAll("path"));
+      expect(paths).toHaveLength(3);
+      expect(paths.every((p) => p.getAttribute("display") === null)).toBe(true);
+    };
+
+    const trigger = query("#v023-icon-only");
+    expect(trigger.getAttribute("aria-label")).toBe("选择思考选项（持久）");
+    expectInfinity("v023-brain");
+    expect(query("#v023-mode").getAttribute("aria-label")).toBe("选择智能体模式（完全访问）");
+    expect(query("#v023-mode").textContent?.trim()).toBe("完全访问");
+
+    // Switching away from Persistent translates aria-label and restores brain SVG.
+    trigger.setAttribute("aria-label", "选择思考选项（Max）");
+    await settle();
+    expect(trigger.getAttribute("aria-label")).toBe("选择思考选项（最大）");
+    expectBrain("v023-brain");
+
+    // Switching back to Persistent restores infinity icon and translated aria-label.
+    trigger.setAttribute("aria-label", "选择思考选项（Persistent）");
+    await settle();
+    expect(trigger.getAttribute("aria-label")).toBe("选择思考选项（持久）");
+    expectInfinity("v023-brain");
+
+    // Disabling and disposing restore original Paseo 0.23.0 aria-labels and brain SVG.
+    controller.setEnabled(false);
+    expect(trigger.getAttribute("aria-label")).toBe("选择思考选项（Persistent）");
+    expectBrain("v023-brain");
+    expect(query("#v023-mode").getAttribute("aria-label")).toBe("选择智能体模式（Full access）");
+
+    controller.setEnabled(true);
+    expect(trigger.getAttribute("aria-label")).toBe("选择思考选项（持久）");
+    expectInfinity("v023-brain");
+
+    controller.dispose();
+    expect(trigger.getAttribute("aria-label")).toBe("选择思考选项（Persistent）");
+    expectBrain("v023-brain");
+    expect(query("#v023-mode").getAttribute("aria-label")).toBe("选择智能体模式（Full access）");
   });
 });

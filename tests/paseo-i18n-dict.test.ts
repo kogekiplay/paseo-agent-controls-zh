@@ -2,6 +2,13 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
+import { buildI18nPatch } from "../client/i18n";
+import {
+  englishWords,
+  hasMatchingInterpolations,
+  interpolations,
+  shouldApplyI18nOverride,
+} from "../shared/i18n-guard";
 import { paseoZhOverrides } from "../shared/paseo-i18n-zh";
 
 function* entries(node: object, prefix = ""): Generator<[string, string]> {
@@ -99,7 +106,7 @@ const appContents = "/Applications/Paseo.app/Contents";
 const appInfo = join(appContents, "Info.plist");
 const bundleDirectory = join(appContents, "Resources/app-dist/_expo/static/js/web");
 const hostVersionMatch = existsSync(appInfo)
-  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19|20|21|22)\.(\d+)<\/string>/)
+  ? readFileSync(appInfo, "utf8").match(/<key>CFBundleShortVersionString<\/key>\s*<string>0\.(17|18|19|20|21|22|23)\.(\d+)<\/string>/)
   : undefined;
 const hostSeries = Number(hostVersionMatch?.[1]);
 const is0182OrLater = hostSeries > 18 || (hostSeries === 18 && Number(hostVersionMatch?.[2]) >= 2);
@@ -182,6 +189,43 @@ const addedIn022 = [
 const removedIn022 = [
   "settings.about.releaseChannel.beta",
 ];
+const removedIn023 = [
+  "agentPanel.states.archivingSubtitle",
+  "workspace.tabs.confirmations.bulk.all",
+  "workspace.tabs.confirmations.bulk.agentsAndTerminals",
+  "workspace.tabs.confirmations.bulk.terminalsAndTabs",
+  "workspace.tabs.confirmations.bulk.agentsAndTabs",
+  "workspace.tabs.confirmations.bulk.terminals",
+  "workspace.tabs.confirmations.bulk.agents",
+  "workspace.header.toasts.terminalQueued",
+  "workspace.git.actions.pullAndPush.label",
+  "workspace.git.actions.pullAndPush.pending",
+  "workspace.git.actions.pullAndPush.success",
+  "workspace.git.actions.unavailable.pushUpstreamGone",
+  "workspace.git.actions.unavailable.pullAndPushNoRemote",
+  "workspace.git.actions.unavailable.pullAndPushDirty",
+  "workspace.git.actions.unavailable.pullAndPushNoIncoming",
+  "workspace.git.actions.unavailable.pullAndPushInSync",
+  "workspace.git.actions.unavailable.pullAndPushNothingToPush",
+  "workspace.git.actions.unavailable.mergePrNoGithub",
+  "workspace.git.actions.unavailable.mergePrNoForge",
+  "workspace.git.actions.unavailable.mergePrMissing",
+  "workspace.git.actions.unavailable.mergePrDraft",
+  "workspace.git.actions.unavailable.mergePrMerged",
+  "workspace.git.actions.unavailable.mergePrClosed",
+  "workspace.git.actions.unavailable.mergePrConflicts",
+  "workspace.git.actions.unavailable.mergePrQueue",
+  "workspace.git.actions.unavailable.mergePrNotReady",
+  "workspace.git.actions.toasts.failedPullAndPush",
+  "settings.providers.list.add",
+  "settings.providers.detail.status",
+  "settings.providers.detail.removeHint",
+  "settings.providers.actions.remove",
+];
+const changedPlaceholdersIn023 = new Set([
+  "agentPanel.unavailable.showWhenOnline",
+  "agentPanel.unavailable.showAgainWhenReachable",
+]);
 
 type MetroExports = Record<string, unknown>;
 type LocaleFactory = (
@@ -246,27 +290,7 @@ function lookup(root: unknown, path: string): unknown {
   return node;
 }
 
-function interpolations(text: string): string[] {
-  return (text.match(/\{\{[^{}]+\}\}/g) ?? []).sort();
-}
-
-const retainedEnglish = new Set(`
-  acp ai android antigravity anthropic api bitbucket ci claude cli cmd codex cookie cpu ctrl enter esc forgejo
-  gemini git gitea github gitlab html http https hub intel ios issue json liberapay localhost markdown mcp mr navigator
-  npm openai paseo patreon paypal polar pr px qr rosetta shell ssh ssl tailnet tailscale tcp tls tokens ultra ultracode
-  uri url vim vpn
-`.trim().split(/\s+/));
-
-function englishWords(text: string): string[] {
-  // Ignore placeholders, code, variables and product or protocol terms.
-  const copy = text
-    .replace(/\{\{[^{}]+\}\}|`[^`]*`|\$[A-Z_]+/g, "")
-    .toLowerCase()
-    .replace(/\b(?:app store|apple silicon|buy me a coffee|google play|ko-fi|open collective|owner\/slug|requestpermission|test plan|web notification api)\b|设计\s*token\b/g, "");
-  return (copy.match(/[a-z]+/g) ?? []).filter((word) => !retainedEnglish.has(word));
-}
-
-it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.22.x keys and interpolation tokens", () => {
+it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.23.x keys and interpolation tokens", () => {
   const host = loadHostDictionary();
   const allowedMissing = new Set([
     ...(hostSeries < 18 ? addedIn018 : removedIn018),
@@ -275,12 +299,36 @@ it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.22.
     ...(hostSeries < 20 ? addedIn020 : []),
     ...(hostSeries < 21 ? addedIn021 : removedIn021),
     ...(hostSeries < 22 ? addedIn022 : removedIn022),
+    ...(hostSeries >= 23 ? removedIn023 : []),
   ]);
+  let skippedPureZh = 0;
+  let skippedPlaceholderMismatch = 0;
+  let appliedCount = 0;
   for (const [path, translation] of entries(paseoZhOverrides)) {
     const original = lookup(host, path);
     if (original === undefined && allowedMissing.has(path)) continue;
     expect(typeof original, path).toBe("string");
     const hostText = original as string;
+    if (hostSeries >= 23) {
+      if (!hasMatchingInterpolations(hostText, translation)) {
+        expect(changedPlaceholdersIn023.has(path), `${path}: unexpected placeholder mismatch with "${hostText}"`).toBe(true);
+        expect(shouldApplyI18nOverride(hostText, translation), path).toBe(false);
+        skippedPlaceholderMismatch += 1;
+        continue;
+      }
+      if (!shouldApplyI18nOverride(hostText, translation)) {
+        skippedPureZh += 1;
+        continue;
+      }
+      appliedCount += 1;
+      expect(interpolations(translation), path).toEqual(interpolations(hostText));
+      const remainingWords = new Set(englishWords(translation));
+      expect(
+        englishWords(hostText).some((word) => !remainingWords.has(word)),
+        `${path}: override must translate English words still present in "${hostText}"`,
+      ).toBe(true);
+      continue;
+    }
     expect(interpolations(translation), path).toEqual(interpolations(hostText));
     if (hostSeries >= 18) {
       const remainingWords = new Set(englishWords(translation));
@@ -289,5 +337,30 @@ it.skipIf(bundleFiles.length === 0)("matches built-in Paseo 0.17.x through 0.22.
         `${path}: override must translate English words still present in "${hostText}"`,
       ).toBe(true);
     }
+  }
+  if (hostSeries >= 23) {
+    expect(skippedPureZh).toBeGreaterThanOrEqual(600);
+    expect(skippedPlaceholderMismatch).toBe(changedPlaceholdersIn023.size);
+    expect(appliedCount).toBeGreaterThan(0);
+
+    const originals: Record<string, unknown> = {};
+    const patch = buildI18nPatch(paseoZhOverrides, host, originals);
+    expect(patch).not.toBeNull();
+    const patchedEntries = Array.from(entries(patch!));
+    expect(patchedEntries).toHaveLength(appliedCount);
+    expect(Array.from(entries(originals))).toHaveLength(appliedCount);
+    for (const [path, translation] of patchedEntries) {
+      const hostText = lookup(host, path) as string;
+      expect(shouldApplyI18nOverride(hostText, translation), path).toBe(true);
+      expect(lookup(originals, path), path).toBe(hostText);
+    }
+    expect(lookup(patch, "sidebar.worktreeSetup.title")).toBe("设置工作树脚本");
+    expect(lookup(patch, "agentAutocomplete.loadingCommands")).toBe("正在加载命令…");
+    expect(lookup(patch, "settings.appearance.theme.options.zinc")).toBe("锌灰");
+    expect(lookup(patch, "agentControls.thinking.selectWithValue")).toBeUndefined();
+    expect(lookup(patch, "agentControls.mode.selectWithValue")).toBeUndefined();
+    expect(lookup(patch, "agentPanel.unavailable.showWhenOnline")).toBeUndefined();
+    expect(lookup(patch, "agentPanel.unavailable.showAgainWhenReachable")).toBeUndefined();
+    expect(lookup(patch, "subagents.title")).toBeUndefined();
   }
 });

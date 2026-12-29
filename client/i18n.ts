@@ -1,4 +1,5 @@
 import React from "react";
+import { shouldApplyI18nOverride } from "../shared/i18n-guard";
 import type { NestedTranslations } from "../shared/paseo-i18n-zh";
 import type { TranslationController } from "./web";
 
@@ -78,7 +79,7 @@ function scheduleMicrotask(callback: () => void) {
   else void Promise.resolve().then(callback);
 }
 
-function buildPatch(
+export function buildI18nPatch(
   overrideNode: NestedTranslations,
   bundleNode: Record<string, unknown>,
   originalNode: MutableTree,
@@ -88,7 +89,7 @@ function buildPatch(
     if (!Object.prototype.hasOwnProperty.call(bundleNode, key)) continue;
     const currentValue = bundleNode[key];
     if (typeof overrideValue === "string") {
-      if (typeof currentValue !== "string" || currentValue === overrideValue) continue;
+      if (typeof currentValue !== "string" || !shouldApplyI18nOverride(currentValue, overrideValue)) continue;
       if (!Object.prototype.hasOwnProperty.call(originalNode, key)) {
         originalNode[key] = currentValue;
       }
@@ -96,7 +97,7 @@ function buildPatch(
       patch[key] = overrideValue;
     } else if (record(overrideValue) && record(currentValue)) {
       const existingOriginal = record(originalNode[key]) ? (originalNode[key] as MutableTree) : {};
-      const childPatch = buildPatch(overrideValue, currentValue, existingOriginal);
+      const childPatch = buildI18nPatch(overrideValue, currentValue, existingOriginal);
       if (Object.keys(existingOriginal).length > 0
         && !Object.prototype.hasOwnProperty.call(originalNode, key)) {
         originalNode[key] = existingOriginal;
@@ -163,7 +164,7 @@ export function installI18n(
     if (mutating) return;
     const bundle = i18n.getResourceBundle(TARGET_LANG, TARGET_NS);
     if (!record(bundle) || Object.keys(bundle).length === 0) return;
-    const patch = buildPatch(overrides, bundle, originals);
+    const patch = buildI18nPatch(overrides, bundle, originals);
     if (!patch) return;
     mutating = true;
     try {

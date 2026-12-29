@@ -475,6 +475,148 @@ describe("installI18n runtime resource override", () => {
     expect(rawReact.useContext).toBe(initialUseContext);
   });
 
+  it("skips pure-Chinese host entries and placeholder mismatches while still overriding entries with untranslated English", async () => {
+    const i18n = createMockI18n({
+      zhCN: {
+        subagents: {
+          title: "子智能体",
+          pillLabelOne: "1 个子智能体",
+          pillLabelMany: "{{count}} 个子智能体",
+        },
+        agentControls: {
+          thinking: {
+            title: "思考",
+            selectWithValue: "选择思考选项（{{value}}）",
+          },
+          mode: {
+            selectWithValue: "选择智能体模式（{{value}}）",
+          },
+        },
+        agentPanel: {
+          unavailable: {
+            showWhenOnline: "正在等待 {{serverLabel}} 上线...",
+            missingPlaceholderInEnglish: "Waiting for {{serverLabel}}...",
+            renamedPlaceholder: "Waiting for {{host}}...",
+          },
+        },
+        workspace: {
+          git: {
+            actions: {
+              mergePr: {
+                squash: "合并 PR（压缩）",
+              },
+            },
+          },
+        },
+        sidebar: {
+          worktreeSetup: {
+            title: "设置 worktree 脚本",
+          },
+        },
+        agentAutocomplete: {
+          loadingCommands: "正在加载 commands...",
+        },
+      },
+    });
+    const guardedOverrides: NestedTranslations = {
+      subagents: {
+        title: "子智能体",
+      },
+      agentControls: {
+        thinking: {
+          title: "思考强度",
+          selectWithValue: "选择思考强度（{{value}}）",
+        },
+        mode: {
+          selectWithValue: "选择权限模式（{{value}}）",
+        },
+      },
+      agentPanel: {
+        unavailable: {
+          showWhenOnline: "主机上线后将显示此智能体。",
+          missingPlaceholderInEnglish: "主机上线后将显示此智能体。",
+          renamedPlaceholder: "正在等待 {{serverLabel}}…",
+        },
+      },
+      workspace: {
+        git: {
+          actions: {
+            mergePr: {
+              squash: "压缩合并 PR",
+            },
+          },
+        },
+      },
+      sidebar: {
+        worktreeSetup: {
+          title: "设置工作树脚本",
+        },
+      },
+      agentAutocomplete: {
+        loadingCommands: "正在加载命令…",
+      },
+    };
+    controller = installI18n(guardedOverrides);
+    await mountWithI18n(i18n);
+
+    expect(i18n.emitCount).toBe(1);
+    const bundle = i18n.getResourceBundle("zh-CN", "translation")!;
+    // Pure-Chinese host entries (including retained acronyms like PR) stay untouched.
+    expect(lookup(bundle, "agentControls.thinking.title")).toBe("思考");
+    expect(lookup(bundle, "agentControls.thinking.selectWithValue")).toBe("选择思考选项（{{value}}）");
+    expect(lookup(bundle, "agentControls.mode.selectWithValue")).toBe("选择智能体模式（{{value}}）");
+    expect(lookup(bundle, "workspace.git.actions.mergePr.squash")).toBe("合并 PR（压缩）");
+    // Placeholder mismatches stay untouched even when host text is English.
+    expect(lookup(bundle, "agentPanel.unavailable.showWhenOnline")).toBe("正在等待 {{serverLabel}} 上线...");
+    expect(lookup(bundle, "agentPanel.unavailable.missingPlaceholderInEnglish")).toBe("Waiting for {{serverLabel}}...");
+    expect(lookup(bundle, "agentPanel.unavailable.renamedPlaceholder")).toBe("Waiting for {{host}}...");
+    // Entries with untranslated English and matching placeholders are overridden.
+    expect(lookup(bundle, "sidebar.worktreeSetup.title")).toBe("设置工作树脚本");
+    expect(lookup(bundle, "agentAutocomplete.loadingCommands")).toBe("正在加载命令…");
+
+    // Disabling restores only the overridden keys without touching skipped keys.
+    await act(() => { controller!.setEnabled(false); });
+    expect(lookup(bundle, "sidebar.worktreeSetup.title")).toBe("设置 worktree 脚本");
+    expect(lookup(bundle, "agentAutocomplete.loadingCommands")).toBe("正在加载 commands...");
+    expect(lookup(bundle, "agentControls.thinking.selectWithValue")).toBe("选择思考选项（{{value}}）");
+    expect(lookup(bundle, "agentPanel.unavailable.showWhenOnline")).toBe("正在等待 {{serverLabel}} 上线...");
+  });
+
+  it("emits no refresh when all host entries are already pure Chinese or have mismatched placeholders", async () => {
+    const i18n = createMockI18n({
+      zhCN: {
+        agentControls: {
+          thinking: {
+            selectWithValue: "选择思考选项（{{value}}）",
+          },
+        },
+        agentPanel: {
+          unavailable: {
+            showWhenOnline: "正在等待 {{serverLabel}} 上线...",
+          },
+        },
+      },
+    });
+    controller = installI18n({
+      agentControls: {
+        thinking: {
+          selectWithValue: "选择思考强度（{{value}}）",
+        },
+      },
+      agentPanel: {
+        unavailable: {
+          showWhenOnline: "主机上线后将显示此智能体。",
+        },
+      },
+    });
+    await mountWithI18n(i18n);
+
+    expect(i18n.emitCount).toBe(0);
+    const bundle = i18n.getResourceBundle("zh-CN", "translation")!;
+    expect(lookup(bundle, "agentControls.thinking.selectWithValue")).toBe("选择思考选项（{{value}}）");
+    expect(lookup(bundle, "agentPanel.unavailable.showWhenOnline")).toBe("正在等待 {{serverLabel}} 上线...");
+  });
+
   it("restores useContext when disposed before i18n is captured and degrades safely when non-writable", () => {
     controller = installI18n(sampleOverrides);
     expect(rawReact.useContext).not.toBe(initialUseContext);

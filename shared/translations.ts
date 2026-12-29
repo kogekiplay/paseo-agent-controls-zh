@@ -135,8 +135,12 @@ const patterns: readonly [RegExp, (match: RegExpMatchArray, context: Translation
   [/^Ultracode:\s*(.+)$/i, (m, context) => `Ultracode：${translatePhrase(m[1], context)}`],
   [/^(?:Select thinking option|选择 thinking 选项|选择思考强度)\s*[（(](.+)[）)]$/,
     (m, context) => `选择思考强度（${translatePhrase(m[1], { ...context, thinking: true })}）`],
+  [/^选择思考选项\s*[（(](.+)[）)]$/,
+    (m, context) => `选择思考选项（${translatePhrase(m[1], { ...context, thinking: true })}）`],
   [/^(?:Select agent mode|选择 Agent mode|选择权限模式)\s*[（(](.+)[）)]$/,
     (m, context) => `选择权限模式（${translatePhrase(m[1], context)}）`],
+  [/^选择智能体模式\s*[（(](.+)[）)]$/,
+    (m, context) => `选择智能体模式（${translatePhrase(m[1], context)}）`],
 ];
 
 export function translatePhrase(text: string, context: TranslationContext = {}): string {

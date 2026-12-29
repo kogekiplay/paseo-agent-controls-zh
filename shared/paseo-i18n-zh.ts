@@ -877,7 +877,6 @@ export const paseoZhOverrides: NestedTranslations = {
     about: {
       connectedHosts: "已连接的主机",
       releaseChannel: {
-        description: "切换到测试版可提前获取更新并参与改进",
         stable: "稳定版",
         beta: "测试版",
       },

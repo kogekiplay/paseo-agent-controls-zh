@@ -101,7 +101,10 @@ const THINKING_OPTION_ROWS = '[role="option"],[role="menuitem"],[role="radio"],[
 const SINGLE_BOLT_VIEW_BOX = `0 0 ${BOLT_SIZE} ${BOLT_SIZE}`;
 const DOUBLE_BOLT_VIEW_BOX = `${-BOLT_OFFSET} 0 ${BOLT_SIZE + BOLT_OFFSET} ${BOLT_SIZE}`;
 const INFINITY_VIEW_BOX = `0 0 ${INFINITY_ICON_SIZE} ${INFINITY_ICON_SIZE}`;
-const PERSISTENT_ARIA = `选择思考强度（${PERSISTENT_LABEL}）`;
+const PERSISTENT_ARIAS = new Set([
+  `选择思考强度（${PERSISTENT_LABEL}）`,
+  `选择思考选项（${PERSISTENT_LABEL}）`,
+]);
 const SURFACES = `${CONTROLS},${FOLDED_THINKING},${FACTS},${TOOL_SURFACES},${QUESTION_CARD},${MENUS},${TOOLTIP}`;
 const PROVIDER_SIGNALS = '[data-testid^="workspace-tab-agent_"],[data-testid="combined-model-selector"],[data-testid="agent-controls-model"]';
 const EXCLUDED = 'input,textarea,[contenteditable="true"],pre,code,script,style,svg';
@@ -337,7 +340,7 @@ export function install(
         control.getAttribute("aria-label") ?? "",
         { thinking: true },
       ).trim();
-      if (translatedAria === PERSISTENT_ARIA || isPersistentThinkingLabel(control.textContent)) {
+      if (PERSISTENT_ARIAS.has(translatedAria) || isPersistentThinkingLabel(control.textContent)) {
         const svg = findBrainSvg(control);
         if (svg) applyThinkingIcon(svg, active);
       }

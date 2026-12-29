@@ -13,16 +13,16 @@ This preview shows the composer with sample data.
 | Codex | 轻度 | 中 | 高 | 极高 | 最大 | 极致 | 持久 |
 | Claude Code | 低 | 中 | 高 | 极高 | 最高 | Ultracode | — |
 
-The Codex Persistent (持久) thinking control displays an infinity icon (∞) in the host's stroke color. Turning translation off restores the original icon.
+The Codex Persistent (持久) thinking control displays an infinity icon (∞) in the host's stroke color, including on narrow screens in Paseo 0.23. Turning translation off restores the original icon.
 
 Claude Code's effort names follow the effort-menu mappings in [javaht/claude-desktop-zh-cn](https://github.com/javaht/claude-desktop-zh-cn/blob/25afa23cd37d32ec4f95a640213c2bb19fa4fa8d/resources/frontend-hardcoded-zh-CN.json). Its “Extra” maps to Paseo's “Extra high”. The reference does not define the final Ultra level; this plugin displays it as Ultracode for Claude Code.
 
 ## Install
 
-Supports Paseo 0.15.4 through 0.22.x on desktop, browser, native iOS and native Android clients. On 0.17.x through 0.22.x, the plugin adds reversible overrides to the built-in `zh-CN` translation resources. Composer control translation also works on the supported 0.15 and 0.16 versions.
+Supports Paseo 0.15.4 through 0.23.x on desktop, browser, native iOS and native Android clients. On 0.17.x through 0.23.x, the plugin fills gaps in the built-in `zh-CN` resources. It keeps existing Chinese text and applies a translation only when its placeholders match the host string. Composer control translation also works on the supported 0.15 and 0.16 versions.
 
 ```sh
-paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.10
+paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.11
 ```
 
 Translation is enabled on installation. Choose Simplified Chinese in Paseo to see the interface translations. Open the Command Center and search for **Paseo 整体汉化：翻译设置**, or open this plugin's settings. The browser saves the switch locally. On native clients the switch lasts for the current app run and starts enabled after relaunch. Turning off translation or unloading the plugin restores the original interface and composer labels.
@@ -45,7 +45,7 @@ Codex speed choices include Normal, Fast and Ultrafast. Their translated labels 
 
 This is a client-only plugin. The browser adapter observes agent IDs and provider metadata through the existing Paseo connection to select a dictionary for each composer. Browser drafts without agent metadata recognize Claude by the displayed model family. The native adapter uses the provider already passed to the host control components. Existing agents prefer their actual provider, so a Codex agent routing to another model still uses Codex labels.
 
-Translation uses a local dictionary for known interface strings and composer labels. Chat messages, input drafts, code diffs, terminal output and model names render from their original data. The browser adapter depends on host page structure. The native adapter wraps recognized controls and menus through Paseo's shared React element factories. It handles 0.15 controls and the precomputed control items and provider options in 0.16 through 0.22.
+Translation uses a local dictionary for known interface strings and composer labels. Chat messages, input drafts, code diffs, terminal output and model names render from their original data. The browser adapter depends on host page structure. The native adapter wraps recognized controls and menus through Paseo's shared React element factories. It handles 0.15 controls and the precomputed control items and provider options in 0.16 through 0.23.
 
 ## Development
 
@@ -58,6 +58,7 @@ paseo plugin reload paseo-agent-controls-zh
 ```
 
 - `shared/paseo-i18n-zh.ts`: overrides for Paseo's `zh-CN` interface strings.
+- `shared/i18n-guard.ts` checks for untranslated English and matching placeholders.
 - `client/i18n.ts`: applies and restores the interface overrides.
 - `shared/translations.ts`: composer phrases and Claude-specific effort labels.
 - `client/web.ts`: scoped text replacement, overlay ownership, lifecycle cleanup and browser-only APIs.
