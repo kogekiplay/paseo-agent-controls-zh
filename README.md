@@ -22,7 +22,7 @@ Claude Code's effort names follow the effort-menu mappings in [javaht/claude-des
 Supports Paseo 0.15.4 through 0.23.x on desktop, browser, native iOS and native Android clients. On 0.17.x through 0.23.x, the plugin fills gaps in the built-in `zh-CN` resources. It keeps existing Chinese text and applies a translation only when its placeholders match the host string. Composer control translation also works on the supported 0.15 and 0.16 versions.
 
 ```sh
-paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.11
+paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.12
 ```
 
 Translation is enabled on installation. Choose Simplified Chinese in Paseo to see the interface translations. Open the Command Center and search for **Paseo 整体汉化：翻译设置**, or open this plugin's settings. The browser saves the switch locally. On native clients the switch lasts for the current app run and starts enabled after relaunch. Turning off translation or unloading the plugin restores the original interface and composer labels.
@@ -34,6 +34,8 @@ Menus and tooltips retain Chinese through their exit animations. Original option
 Install or update the plugin on the host selected by your phone. After the update, return to the agent list and reopen the conversation once so existing controls are recreated. If the old bundle is cached, close and reopen the phone app. No daemon restart or custom app build is needed.
 
 Both the phone app and host must satisfy the manifest version range. A plugin installed on one host is not automatically installed on another host.
+
+On Paseo 0.23 for iOS and Android, the compact model button shows the current thinking level in Chinese. Tap it to open the agent settings drawer. The plugin translates the thinking slider, permission list, speed and plan controls, and options on secondary pages. Claude Code shows Low as 低 and Max as 最高. Codex shows Persistent as 持久 (∞) and Ultrafast as 超级快速 with two lightning bolts.
 
 Native toolbars reserve the width of effort and permission labels, letting long model names shrink first. This avoids ellipsized Chinese controls on landscape tablets. Condensed tablet toolbars measure their local available width and budget for the system font scale and current labels, restoring hidden effort text when space permits. Narrow split views, phone controls and selection sheets retain their original layout. Paseo still decides whether to group features such as speed and plan mode into settings. Disabling translation restores the original width and label-visibility rules.
 

@@ -1205,4 +1205,70 @@ describe("scoped host controls", () => {
     expectBrain("v023-brain");
     expect(query("#v023-mode").getAttribute("aria-label")).toBe("选择智能体模式（Full access）");
   });
+
+  it("updates the Persistent icon and Claude wording in Paseo 0.23.0's narrow settings drawer", async () => {
+    const brainSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor">
+      <path d="M12 18V5" stroke="currentColor" /><path d="M15 13a4 4 0 0 1-3-4" stroke="currentColor" /></svg>`;
+    const pill = (label: string, selected: boolean) =>
+      `<button data-testid="agent-controls-thinking-${label.toLowerCase()}" aria-selected="${selected}"><div>${label}</div></button>`;
+    // On narrow screens the sheet's test ID sits on its header, beside the list.
+    const drawer = (model: string, thinking: string) => {
+      document.body.innerHTML = `
+        <div data-testid="agent-controls-model-sheet"><div data-testid="sheet-header-close-pill"></div></div>
+        <div data-testid="agent-controls-settings-list">
+          <div data-testid="agent-controls-model">
+            <button aria-label="选择模型（${model}）"></button><div>模型</div><div>${model}</div>
+          </div>
+          ${thinking}
+        </div>`;
+    };
+    const isInfinity = () => Array.from(query("svg").querySelectorAll("path"))
+      .some((path) => path.getAttribute("d") === INFINITY_ICON_PATH);
+
+    // Codex levels are pills: the icon belongs to the section header.
+    drawer("GPT-5.6", `<div data-testid="agent-controls-thinking-section">
+      <div>${brainSvg}<div>思考</div></div>
+      <div data-testid="agent-controls-thinking">${pill("Max", false)}${pill("Persistent", true)}</div>
+    </div>`);
+    controller = install(true);
+    const [max, persistent] = Array.from(document.querySelectorAll("[aria-selected]"));
+    expect([max.textContent, persistent.textContent]).toEqual(["最大", "持久"]);
+    expect(isInfinity()).toBe(true);
+    persistent.setAttribute("aria-selected", "false");
+    max.setAttribute("aria-selected", "true");
+    await settle();
+    expect(isInfinity()).toBe(false);
+    max.setAttribute("aria-selected", "false");
+    persistent.setAttribute("aria-selected", "true");
+    await settle();
+    expect(isInfinity()).toBe(true);
+    controller.setEnabled(false);
+    expect(isInfinity()).toBe(false);
+    controller.setEnabled(true);
+    expect(isInfinity()).toBe(true);
+    controller.dispose();
+    expect(isInfinity()).toBe(false);
+    expect([max.textContent, persistent.textContent]).toEqual(["Max", "Persistent"]);
+
+    // A longer list opens a second page; its row is named by an overlay button.
+    drawer("Kimi K2", `<div data-testid="agent-controls-thinking">
+      <button aria-label="选择思考选项（Persistent）"></button>${brainSvg}<div>思考</div><div>Persistent</div>
+    </div>`);
+    controller = install(true);
+    const row = query('[data-testid="agent-controls-thinking"] button');
+    expect(row.getAttribute("aria-label")).toBe("选择思考选项（持久）");
+    expect(isInfinity()).toBe(true);
+    row.setAttribute("aria-label", "选择思考选项（Max）");
+    await settle();
+    expect(isInfinity()).toBe(false);
+    controller.dispose();
+
+    // Claude's own wording needs the provider from the model row inside the list.
+    drawer("Opus 4.8", `<div data-testid="agent-controls-thinking" aria-label="选择思考选项（Low）">
+      ${brainSvg}<span>Low</span><span>Max</span></div>`);
+    controller = install(true);
+    const slider = query('[data-testid="agent-controls-thinking"]');
+    expect(slider.getAttribute("aria-label")).toBe("选择思考选项（低）");
+    expect(Array.from(slider.querySelectorAll("span")).map((label) => label.textContent)).toEqual(["低", "最高"]);
+  });
 });

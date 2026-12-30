@@ -24,14 +24,17 @@ it.skipIf(!bundlePath).each([
   ["0.15", "ios"], ["0.15", "android"], ["0.16", "ios"], ["0.16", "android"],
   ["0.17", "ios"], ["0.17", "android"], ["0.18", "ios"], ["0.18", "android"],
   ["0.19", "ios"], ["0.19", "android"], ["0.20", "ios"], ["0.20", "android"],
-  ["0.21", "ios"], ["0.21", "android"],
+  ["0.21", "ios"], ["0.21", "android"], ["0.22", "ios"], ["0.22", "android"],
+  ["0.23", "ios"], ["0.23", "android"],
 ])(
   "executes the daemon-compiled bundle with Paseo %s's %s host boundary",
   async (version, platform) => {
     const usesItems = version !== "0.15";
     const usesModern = !["0.15", "0.16"].includes(version);
     const usesToolTimeline = !["0.15", "0.16", "0.17"].includes(version);
-    const usesAsyncLocale = version === "0.20" || version === "0.21";
+    const usesAsyncLocale = ["0.20", "0.21", "0.22", "0.23"].includes(version);
+    const usesPersistent = ["0.21", "0.22", "0.23"].includes(version);
+    const usesSettingsDrawer = version === "0.23";
     const originalJsx = jsx.jsx;
     const originalCreate = rawReact.createElement;
     const originalUseContext = rawReact.useContext;
@@ -239,6 +242,44 @@ it.skipIf(!bundlePath).each([
           ],
         });
       }
+      // 0.23 folds the composer into this shell; its sheet arrives through renderSheet.
+      function CompactModelSheetShell({ thinkingLabel, renderSheet }: Record<string, any>) {
+        return jsx.jsxs("NativeView", { children: [
+          jsx.jsx(FoldedModel, {}),
+          jsx.jsx("NativeEffortLabel", { children: thinkingLabel }),
+          renderSheet({ visible: true, isMounted: true, onClose: () => {}, onDismiss: () => {} }),
+        ] });
+      }
+      function AgentSettingsDrawer({ controls }: Record<string, any>) {
+        return jsx.jsx(AgentSheetHome, { controls, disabled: false, onOpenSelect: () => {} });
+      }
+      function AgentSheetHome({ controls }: Record<string, any>) {
+        const [thinking] = controls.thinkingItems;
+        const [speed] = controls.featureItems;
+        return jsx.jsxs("NativeSheetHome", {
+          level: thinking.value, levels: thinking.choices.map((choice: any) => choice.label),
+          speed: speed.value, speeds: speed.choices.map((choice: any) => choice.label),
+          modes: controls.modeControl.modeOptions,
+          children: [thinking, speed].map(({ icon: Icon, id }) => jsx.jsx(Icon, { size: 16, color: "#111" }, id)),
+        });
+      }
+      const BoltIcon = (props: Record<string, unknown>) => jsx.jsx("NativeBundleBolt", { ...props });
+      function expectSettingsDrawer(translated: boolean) {
+        if (!usesSettingsDrawer) return;
+        expect(app!.root.findByType("NativeEffortLabel").props.children).toBe(translated ? "持久" : "Persistent");
+        const home = app!.root.findByType("NativeSheetHome");
+        expect(home.props).toMatchObject({
+          level: "persistent", levels: translated ? ["轻度", "持久"] : ["Low", "Persistent"],
+          speed: "ultrafast", speeds: translated ? ["普通", "超级快速"] : ["Normal", "Ultrafast"],
+        });
+        // The host shows an unlabelled mode's ID, so only the translation adds a label.
+        expect(home.props.modes).toEqual(translated
+          ? [{ id: "auto", label: "默认权限" }, { id: "full-access", label: "完全访问" }]
+          : [{ id: "auto", label: "Default Permissions" }, { id: "full-access" }]);
+        expect(home.findByType("NativeBundleLucideSvg").props.icon)
+          .toEqual(translated ? INFINITY_ICON_DATA : BRAIN_ICON);
+        expect(home.findAllByType("NativeBundleBolt")).toHaveLength(translated ? 2 : 1);
+      }
       function QuestionCard() {
         const inputRef = useRef(null);
         return jsx.jsxs("NativeView", {
@@ -291,7 +332,28 @@ it.skipIf(!bundlePath).each([
             modeControl: { modeOptions: [{ id: "full", label: "Full access" }], selectedModeId: "full" },
             features: [{ id: "speed", type: "toggle" }, { id: "plan", type: "toggle" }],
           }, provider),
-        ), usesItems ? jsx.jsx(FoldedModel, {
+        ), usesSettingsDrawer ? jsx.jsx(CompactModelSheetShell, {
+          targetKey: "agent", selectedProvider: "codex", thinkingLabel: "Persistent",
+          renderSheet: (sheet: Record<string, unknown>) => jsx.jsx(AgentSettingsDrawer, {
+            ...sheet, providers: [], selectedProvider: "codex", onSelect: () => {},
+            controls: {
+              thinkingItems: [{
+                id: "thinking", testID: "agent-controls-thinking", type: "select", title: "思考",
+                icon: ThinkingBrainIcon, value: "persistent",
+                choices: [{ value: "low", label: "Low" }, { value: "persistent", label: "Persistent" }],
+              }],
+              featureItems: [{
+                id: "feature-service_tier", testID: "agent-feature-service_tier", type: "select", title: "Speed",
+                icon: BoltIcon, value: "ultrafast",
+                choices: [{ value: "default", label: "Normal" }, { value: "ultrafast", label: "Ultrafast" }],
+              }],
+              modeControl: {
+                provider: "codex", selectedModeId: "auto", onSelectMode: () => {},
+                modeOptions: [{ id: "auto", label: "Default Permissions" }, { id: "full-access" }],
+              },
+            },
+          }),
+        }) : usesItems ? jsx.jsx(FoldedModel, {
           providers: [], selectedProvider: "codex", thinkingLabel: "Extra high", onSelect: () => {},
         }) : null, usesModern ? jsx.jsx(AntigravityControls, {
           provider: "antigravity", modelSelectorProviders: [],
@@ -343,12 +405,12 @@ it.skipIf(!bundlePath).each([
           })
           : null, usesToolTimeline
           ? jsx.jsx(QuestionCard, {})
-          : null, version === "0.21"
+          : null, usesPersistent
           ? jsx.jsx("NativePersistentFacts", {
             testID: "subagents-track-row-facts-codex-2",
             children: "GPT-6.3-Astra · Persistent · Full access · 12k / 200k tokens (6%)",
           })
-          : null, version === "0.21"
+          : null, usesPersistent
           ? jsx.jsx(PersistentControls, {
             provider: "codex",
             modelSelectorProviders: [],
@@ -411,6 +473,7 @@ it.skipIf(!bundlePath).each([
           children: "GPT-6.1 Sol · routing group", numberOfLines: 1, ellipsizeMode: "tail",
         });
       }
+      expectSettingsDrawer(true);
       if (usesModern) {
         const agThinking = app!.root.findByType("NativeAntigravityThinking");
         expect(agThinking.props.value).toBe("极高");
@@ -428,7 +491,7 @@ it.skipIf(!bundlePath).each([
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultracode", "极致"]);
-      if (version === "0.21") {
+      if (usesPersistent) {
         expect(app!.root.findAllByType("NativeControl").map((node) =>
           (node.props.choices as { label: string }[]).map((choice) => choice.label)))
           .toEqual([["Ultracode", "持久"], ["极致", "持久"]]);
@@ -466,6 +529,7 @@ it.skipIf(!bundlePath).each([
       if (usesItems) {
         expect(app!.root.findByType("WordBoundaryLabel").props.text).toBe("GPT-6.1 Sol · routing group");
       }
+      expectSettingsDrawer(false);
       if (usesModern) {
         expect(app!.root.findByType("NativeAntigravityThinking").props.value).toBe("Extra");
         expect(app!.root.findByType("NativeModeTrigger").props.value).toBe("Full access");
@@ -491,7 +555,7 @@ it.skipIf(!bundlePath).each([
       }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultra code", "Ultra code"]);
-      if (version === "0.21") {
+      if (usesPersistent) {
         expect(app!.root.findAllByType("NativeControl").map((node) =>
           (node.props.choices as { label: string }[]).map((choice) => choice.label)))
           .toEqual([["Ultra code", "Persistent"], ["Ultra code", "Persistent"]]);
@@ -510,7 +574,8 @@ it.skipIf(!bundlePath).each([
       await act(() => settings!.root.findByType("NativePressable").props.onPress());
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultracode", "极致"]);
-      if (version === "0.21") {
+      expectSettingsDrawer(true);
+      if (usesPersistent) {
         expect(app!.root.findAllByType("NativeControl").map((node) =>
           (node.props.choices as { label: string }[]).map((choice) => choice.label)))
           .toEqual([["Ultracode", "持久"], ["极致", "持久"]]);
@@ -543,7 +608,8 @@ it.skipIf(!bundlePath).each([
       await act(() => release!());
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultra code", "Ultra code"]);
-      if (version === "0.21") {
+      expectSettingsDrawer(false);
+      if (usesPersistent) {
         expect(app!.root.findAllByType("NativeControl").map((node) =>
           (node.props.choices as { label: string }[]).map((choice) => choice.label)))
           .toEqual([["Ultra code", "Persistent"], ["Ultra code", "Persistent"]]);

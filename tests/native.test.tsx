@@ -1,4 +1,6 @@
-import React, { createRef, forwardRef, useRef, useState, type ReactNode } from "react";
+import React, {
+  createRef, forwardRef, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode,
+} from "react";
 import JsxRuntime from "react/jsx-runtime";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1351,5 +1353,433 @@ describe("native render adapter", () => {
     expect(rawJsx.jsx).toBe(later);
     expect(rawReact.createElement).toBe(initialCreate);
     rawJsx.jsx = initialJsx;
+  });
+});
+
+/**
+ * Paseo 0.23.0 folds effort, features and permission mode into one mobile drawer:
+ * CompactModelSheetShell -> renderSheet -> AgentSettingsDrawer -> AgentSheetHome or
+ * AgentSheetSelectPage. Component names, props and test IDs follow the released host.
+ */
+describe("Paseo 0.23.0 mobile settings drawer", () => {
+  type Item = Record<string, any>;
+  // Look the factories up on every call: the adapter replaces them on the module.
+  const jsx = (type: unknown, props: Item, key?: string) => rawJsx.jsx(type, props, key);
+  const jsxs = (type: unknown, props: Item, key?: string) => rawJsx.jsxs(type, props, key);
+  const sheetText = (value: unknown, key?: string) => jsx("NativeSheetText", { children: value }, key);
+
+  const BRAIN = {
+    name: "brain", size: 24,
+    node: [["path", { d: "M12 18V5", key: "a" }], ["path", { d: "M15 13a4 4 0 0 1-3-4", key: "b" }]],
+  };
+  const LucideIcon = (props: Item) => jsx("NativeLucideSvg", props);
+  const Brain = (props: Item) => rawReact.createElement(LucideIcon, { icon: BRAIN, ...props });
+  const Zap = (props: Item) => jsx("NativeBolt", props);
+  const ListTodo = (props: Item) => jsx("NativeListTodo", props);
+  const ComposerControlIcon = ({ item, size }: Item) => jsx(item.icon, { size, color: "muted", strokeWidth: 2 });
+
+  const SettingsSection = ({ title, leading, testID, children }: Item) => jsxs("NativeSection", {
+    testID, children: [leading, sheetText(title), children],
+  });
+  const SettingsDetailRow = ({ label, summary, leading, ...row }: Item) => jsxs("NativeDetailRow", {
+    ...row, children: [leading, sheetText(label), sheetText(summary)],
+  });
+  const SettingsSwitch = ({ label, leading, ...row }: Item) => jsxs("NativeSwitchRow", {
+    ...row, children: [leading, sheetText(label)],
+  });
+  const RadioRow = ({ label, leading, ...row }: Item) => jsxs("NativeRadioRow", {
+    ...row, accessibilityLabel: label, children: [leading, sheetText(label)],
+  });
+  // Both controls report option IDs and reuse the item's own test ID.
+  const SteppedSlider = ({ options: steps, accessibilityLabel, testID }: Item) => jsxs("NativeSlider", {
+    accessibilityLabel, testID, children: [sheetText(steps[0].label), sheetText(steps.at(-1).label)],
+  });
+  const SegmentedControl = ({ options: pills, testID }: Item) => jsx("NativePills", {
+    testID, children: pills.map((pill: Item) => sheetText(pill.label, pill.value)),
+  });
+
+  // The host ranks option IDs to decide whether effort levels can share a slider.
+  const RANKS: Record<string, number> = {
+    auto: 0, off: 1, minimal: 2, low: 3, medium: 4, high: 5, xhigh: 6, max: 7, ultra: 7,
+  };
+  function layoutOf(item: Item): "slider" | "pills" | "subpage" | "switch" {
+    if (item.type === "toggle") return "switch";
+    const ranks: number[] = item.choices.map((choice: Item) => RANKS[choice.value.toLowerCase()] ?? -1);
+    if (item.id === "thinking" && ranks.every((rank, i) => rank > (ranks[i - 1] ?? -1))) return "slider";
+    return item.choices.length > 7 ? "subpage" : "pills";
+  }
+  function formatAgentModeLabel({ id, label }: Item): string {
+    const words = (label ?? id).replace(label == null ? /[_-]+/g : /_+/g, " ")
+      .replace(/([a-z])([A-Z])/g, "$1 $2").trim();
+    return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+  }
+
+  function SheetBlock({ item, disabled, onOpenSelect }: Item) {
+    const icon = jsx(ComposerControlIcon, { item, size: 16 });
+    const { testID, title, value, onChange, accessibilityLabel } = item;
+    if (item.type === "toggle") {
+      return jsx(SettingsSwitch, { label: title, leading: icon, value, onValueChange: onChange, disabled, testID });
+    }
+    const steps = item.choices.map((choice: Item) => ({ ...choice, testID: `${testID}-${choice.value}` }));
+    const current = item.choices.find((choice: Item) => choice.value === value)?.label ?? title;
+    switch (layoutOf(item)) {
+      case "slider":
+        return jsxs("NativeSliderCard", { children: [icon, sheetText(title), sheetText(current),
+          jsx(SteppedSlider, { options: steps, value, onValueChange: onChange, disabled, accessibilityLabel, testID }),
+        ] });
+      case "pills":
+        return jsx(SettingsSection, { title, leading: icon, testID: `${testID}-section`,
+          children: jsx(SegmentedControl, { options: steps, value, onValueChange: onChange, testID }) });
+      default:
+        return jsx(SettingsDetailRow, { label: title, summary: current, leading: icon, disabled,
+          accessibilityLabel, testID, onPress: () => onOpenSelect(item.id) });
+    }
+  }
+  function ModeRadioRow({ mode, modeControl: control }: Item) {
+    return jsx(RadioRow, {
+      label: formatAgentModeLabel(mode), selected: mode.id === control.selectedModeId,
+      testID: `mode-option-${mode.id}`, onPress: () => control.onSelectMode(mode.id),
+    });
+  }
+  function SelectChoiceRow({ item, choice, onPicked }: Item) {
+    return item.renderOption({
+      option: { id: choice.value, label: choice.label }, selected: choice.value === item.value, active: false,
+      onPress: () => { item.onChange(choice.value); onPicked(); },
+    });
+  }
+  function AgentSheetHome({ controls: sheet, disabled, topCard, onOpenSelect }: Item) {
+    return jsxs("NativeSheetPage", { testID: "agent-controls-settings-list", children: [
+      topCard,
+      [...sheet.thinkingItems, ...sheet.featureItems].map((item) =>
+        jsx(SheetBlock, { item, disabled, onOpenSelect }, item.id)),
+      jsx(SettingsSection, { title: "模式", children: jsx("NativeCard", {
+        testID: "mode-control", children: sheet.modeControl.modeOptions.map((mode: Item) =>
+          jsx(ModeRadioRow, { mode, modeControl: sheet.modeControl }, mode.id)),
+      }) }),
+    ] });
+  }
+  function AgentSheetSelectPage({ controlId, controls: sheet, onPicked }: Item) {
+    const item = [...sheet.thinkingItems, ...sheet.featureItems].find((entry) => entry.id === controlId);
+    return jsx("NativeSheetPage", { testID: "agent-controls-select-page", children: item.choices
+      .map((choice: Item) => jsx(SelectChoiceRow, { item, choice, onPicked }, choice.value)) });
+  }
+
+  // Native sheets render through a root-level portal host, outside every provider
+  // around the trigger, so the adapter's scope context does not reach them.
+  let sheetContent: ReactNode = null;
+  const sheetListeners = new Set<() => void>();
+  function publishSheet(content: ReactNode) {
+    sheetContent = content;
+    for (const notify of sheetListeners) notify();
+  }
+  function subscribeSheet(notify: () => void) {
+    sheetListeners.add(notify);
+    return () => { sheetListeners.delete(notify); };
+  }
+  const PortalHost = () => jsx("NativeSheetRoot", {
+    children: useSyncExternalStore(subscribeSheet, () => sheetContent),
+  });
+  function AdaptiveModalSheet({ children }: { children?: ReactNode }) {
+    useLayoutEffect(() => {
+      publishSheet(children);
+      return () => publishSheet(null);
+    }, [children]);
+    return null;
+  }
+
+  function AgentSettingsDrawer({ controls: sheet, disabled, selectedModelLabel }: Item) {
+    const [controlId, setControlId] = useState<string | null>(null);
+    return jsx(AdaptiveModalSheet, { children: controlId === null
+      ? jsx(AgentSheetHome, {
+        controls: sheet, disabled, onOpenSelect: setControlId,
+        topCard: jsx(SettingsDetailRow, {
+          label: "模型", summary: selectedModelLabel, testID: "agent-controls-model",
+        }),
+      })
+      : jsx(AgentSheetSelectPage, {
+        controlId, controls: sheet, query: "", disabled, onPicked: () => setControlId(null),
+      }) });
+  }
+  function ModelSheetTrigger({ modelLabel, thinkingLabel, onPress }: Item) {
+    return jsxs("NativeModelTrigger", { onPress, children: [
+      jsx(WordBoundaryModelLabel, {
+        testID: "combined-model-selector-model-label", text: modelLabel, style: modelTextStyle, widthScope: "24:0:full",
+      }),
+      jsx("NativeEffortLabel", { testID: "combined-model-selector-thinking-label", children: thinkingLabel }),
+    ] });
+  }
+  function CompactModelSheetShell({ triggerLabel, thinkingLabel, renderSheet }: Item) {
+    const [open, setOpen] = useState(false);
+    return jsxs(React.Fragment, { children: [
+      jsx(ModelSheetTrigger, { modelLabel: triggerLabel, thinkingLabel, onPress: () => setOpen(!open) }),
+      renderSheet({ visible: open, isMounted: open, onClose: () => setOpen(false), onDismiss: () => {} }),
+    ] });
+  }
+  function mobileComposer(provider: string, thinkingLabel: string, sheet: Item) {
+    return jsxs(React.Fragment, { children: [
+      jsx(CompactModelSheetShell, {
+        targetKey: "agent", selectedProvider: provider, triggerLabel: routedModel, selectedModelLabel: routedModel,
+        thinkingLabel, effortKeys: null, disabled: false, serverId: null, showLabels: true,
+        renderSheet: ({ isMounted, ...state }: Item) => isMounted ? jsx(AgentSettingsDrawer, {
+          ...state, providers: [], selectedProvider: provider, selectedModel: "model",
+          selectedModelLabel: routedModel, disabled: false, controls: sheet, onSelect: () => {},
+        }) : null,
+      }),
+      jsx(PortalHost, {}),
+    ] });
+  }
+
+  const choicesOf = (labels: Record<string, string>) =>
+    Object.entries(labels).map(([value, label]) => ({ value, label }));
+  // React Compiler caches the leading icon of an option row across renders.
+  function ThinkingOptionRow({ option, selected: isSelected, onPress }: Item) {
+    const icon = useRef<ReactNode>(null);
+    icon.current ??= jsx(Brain, { size: 16 });
+    return jsx(RadioRow, { label: option.label, leading: icon.current, selected: isSelected, onPress });
+  }
+  function thinkingItem(value: string, labels: Record<string, string>): Item {
+    return {
+      id: "thinking", type: "select", testID: "agent-controls-thinking", title: "思考", icon: Brain, value,
+      choices: choicesOf(labels), accessibilityLabel: `选择思考选项（${labels[value]}）`,
+      onChange: (id: string) => selected.push(id),
+      renderOption: (args: Item) => jsx(ThinkingOptionRow, args),
+    };
+  }
+  function speedItem(value: string, labels: Record<string, string>): Item {
+    return {
+      id: "feature-service_tier", type: "select", testID: "agent-feature-service_tier", title: "Speed",
+      tooltip: "Select speed", icon: Zap, value, choices: choicesOf(labels),
+      onChange: (id: string) => selected.push(id),
+    };
+  }
+  function modeControl(provider: string, modeOptions: Item[], selectedModeId: string): Item {
+    return {
+      provider, providerDefinitions: [], modeOptions, selectedModeId, disabled: false,
+      onSelectMode: (id: string) => selected.push(id),
+    };
+  }
+
+  const openDrawer = () => act(() => renderer!.root.findByType("NativeModelTrigger").props.onPress());
+  const effort = () => renderer!.root.findByType("NativeEffortLabel").props.children;
+  const drawerTexts = () => renderer!.root.findAllByType("NativeSheetText").map((node) => node.props.children);
+  const thinkingIcons = () => renderer!.root.findAllByType("NativeLucideSvg").map((node) => node.props.icon);
+  const bolts = () => renderer!.root.findAllByType("NativeBolt");
+  const pressRows = async () => {
+    for (const row of renderer!.root.findAllByType("NativeRadioRow")) await act(() => row.props.onPress());
+  };
+  /**
+   * Check the mounted tree while translated, disabled, enabled again and disposed.
+   * Unloading restores the host's element types, which remounts whatever they own,
+   * so a page inside the drawer has to be opened again before its last check.
+   */
+  async function expectLifecycle(translated: () => void, original: () => void, reopen?: () => unknown) {
+    translated();
+    await act(() => controller!.setEnabled(false));
+    original();
+    await act(() => controller!.setEnabled(true));
+    translated();
+    await act(() => controller!.dispose());
+    await reopen?.();
+    original();
+  }
+
+  it("translates the folded trigger without onSelect and keeps its routed model on one line", async () => {
+    controller = installNative();
+    await mount(mobileComposer("antigravity", "Extra", {
+      thinkingItems: [], featureItems: [], modeControl: modeControl("antigravity", [], ""),
+    }));
+    const testID = "combined-model-selector-model-label";
+    await expectLifecycle(() => {
+      expect(effort()).toBe("极高");
+      expect(renderer!.root.findByType("NativeText").props).toEqual({
+        testID, style: modelTextStyle, numberOfLines: 1, ellipsizeMode: "tail", children: routedModel,
+      });
+      expect(renderer!.root.findAllByType("WordBoundaryLabel")).toHaveLength(0);
+    }, () => {
+      expect(effort()).toBe("Extra");
+      expect(renderer!.root.findByType("WordBoundaryLabel").props).toEqual({
+        testID, style: modelTextStyle, text: routedModel, widthScope: "24:0:full",
+      });
+      expect(renderer!.root.findAllByType("NativeText")).toHaveLength(0);
+    });
+  });
+
+  it("localizes the Antigravity slider and modes that only carry an ID", async () => {
+    const modes = [
+      { id: "default", label: "Default" }, { id: "accept-edits" }, { id: "auto", label: "Auto" },
+      { id: "plan", label: "Plan" }, { id: "full-access" }, { id: "team-review" },
+    ];
+    controller = installNative();
+    await mount(mobileComposer("antigravity", "Extra", {
+      thinkingItems: [thinkingItem("xhigh", { low: "Low", medium: "Medium", high: "High", xhigh: "Extra" })],
+      featureItems: [], modeControl: modeControl("antigravity", modes, "full-access"),
+    }));
+    await openDrawer();
+
+    expect(renderer!.root.findByType(SteppedSlider).props).toMatchObject({
+      value: "xhigh", accessibilityLabel: "选择思考选项（极高）",
+      options: [
+        { value: "low", label: "轻度" }, { value: "medium", label: "中" },
+        { value: "high", label: "高" }, { value: "xhigh", label: "极高" },
+      ],
+    });
+    // Unlabelled modes gain a label only when their displayed ID has a translation.
+    const received = renderer!.root.findAllByType(ModeRadioRow).map((node) => node.props.mode);
+    expect(received[1]).toEqual({ id: "accept-edits", label: "自动接受编辑" });
+    expect(received[4]).toEqual({ id: "full-access", label: "完全访问" });
+    expect(received[5]).toBe(modes[5]);
+    expect(modes[1]).toEqual({ id: "accept-edits" });
+
+    await act(() => renderer!.root.findByType(SteppedSlider).props.onValueChange("low"));
+    await pressRows();
+    expect(selected).toEqual(["low", ...modes.map((mode) => mode.id)]);
+
+    await expectLifecycle(() => expect(drawerTexts()).toEqual([
+      "模型", routedModel, "思考", "极高", "轻度", "极高",
+      "模式", "默认", "自动接受编辑", "自动", "计划", "完全访问", "Team review",
+    ]), () => expect(drawerTexts()).toEqual([
+      "模型", routedModel, "思考", "Extra", "Low", "Extra",
+      "模式", "Default", "Accept edits", "Auto", "Plan", "Full access", "Team review",
+    ]));
+  });
+
+  it("keeps Claude wording in a sheet mounted outside the trigger's scope", async () => {
+    controller = installNative();
+    await mount(mobileComposer("claude", "Low", {
+      thinkingItems: [thinkingItem("low", {
+        low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max",
+      })],
+      featureItems: [{
+        id: "feature-fast_mode", type: "toggle", testID: "agent-feature-fast_mode", title: "Fast",
+        tooltip: "Toggle fast mode", icon: Zap, value: false, onChange: () => {},
+      }],
+      modeControl: modeControl("claude", [
+        { id: "plan", label: "Plan Mode" }, { id: "default", label: "Always Ask" },
+        { id: "acceptEdits", label: "Accept File Edits" }, { id: "bypassPermissions", label: "Bypass" },
+      ], "default"),
+    }));
+    await openDrawer();
+    expect(renderer!.root.findByType(SettingsSwitch).props.value).toBe(false);
+    await expectLifecycle(() => {
+      expect(effort()).toBe("低");
+      expect(drawerTexts()).toEqual([
+        "模型", routedModel, "思考", "低", "低", "最高", "快速",
+        "模式", "计划模式", "始终询问", "自动接受文件编辑", "跳过权限确认",
+      ]);
+    }, () => {
+      expect(effort()).toBe("Low");
+      expect(drawerTexts()).toEqual([
+        "模型", routedModel, "思考", "Low", "Low", "Max", "Fast",
+        "模式", "Plan mode", "Always ask", "Accept file edits", "Bypass",
+      ]);
+    });
+  });
+
+  it("never translates a selected option ID that matches an English label", async () => {
+    controller = installNative();
+    await mount(mobileComposer("custom", "High", {
+      thinkingItems: [thinkingItem("High", { Low: "Low", Medium: "Medium", High: "High" })],
+      featureItems: [speedItem("Fast", { Standard: "Standard", Fast: "Fast" })],
+      modeControl: modeControl("custom", [{ id: "Plan", label: "Plan" }], "Plan"),
+    }));
+    await openDrawer();
+    const slider = renderer!.root.findByType(SteppedSlider).props;
+    expect(slider.value).toBe("High");
+    expect(slider.options.map((step: Item) => [step.value, step.label]))
+      .toEqual([["Low", "轻度"], ["Medium", "中"], ["High", "高"]]);
+    const pills = renderer!.root.findByType(SegmentedControl).props;
+    expect(pills.value).toBe("Fast");
+    expect(pills.options.map((pill: Item) => [pill.value, pill.label]))
+      .toEqual([["Standard", "标准"], ["Fast", "快速"]]);
+    expect(renderer!.root.findByProps({ testID: "mode-option-Plan" }).props.selected).toBe(true);
+  });
+
+  // New-workspace drafts hand the drawer items that an outer group already translated.
+  function DraftControls({ provider, displayThinking, ...sheet }: Item) {
+    return mobileComposer(provider, displayThinking, sheet);
+  }
+  it.each(["running agent", "draft"])("shows one infinity and exactly two bolts for a Codex %s", async (path) => {
+    const effortLabels = {
+      low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra", persistent: "Persistent",
+    };
+    const tree = (level: keyof typeof effortLabels, speed: string) => {
+      const sheet = {
+        thinkingItems: [thinkingItem(level, effortLabels)],
+        featureItems: [speedItem(speed, { default: "Normal", priority: "Fast", ultrafast: "Ultrafast" }), {
+          id: "feature-plan_mode", type: "toggle", testID: "agent-feature-plan_mode", title: "Plan",
+          tooltip: "Toggle plan mode", icon: ListTodo, value: false, onChange: () => {},
+        }],
+        modeControl: modeControl("codex", [
+          { id: "auto", label: "Default Permissions" }, { id: "full-access", label: "Full Access" },
+        ], "auto"),
+      };
+      return path === "draft"
+        ? jsx(DraftControls, {
+          provider: "codex", modelSelectorProviders: [], displayThinking: effortLabels[level], ...sheet,
+        })
+        : mobileComposer("codex", effortLabels[level], sheet);
+    };
+    controller = installNative();
+    await mount(tree("persistent", "ultrafast"));
+    await openDrawer();
+    expect(renderer!.root.findAllByType(SegmentedControl).map((node) => node.props.value))
+      .toEqual(["persistent", "ultrafast"]);
+
+    await act(() => renderer!.update(tree("max", "priority")));
+    expect(thinkingIcons()).toEqual([BRAIN]);
+    expect(bolts()).toHaveLength(1);
+    await act(() => renderer!.update(tree("persistent", "ultrafast")));
+
+    await expectLifecycle(() => {
+      expect(effort()).toBe("持久");
+      expect(thinkingIcons()).toEqual([INFINITY_ICON_DATA]);
+      expect(bolts().map((bolt) => bolt.props.fill)).toEqual([undefined, "muted"]);
+      expect(drawerTexts()).toEqual([
+        "模型", routedModel, "思考", "轻度", "中", "高", "极高", "最大", "极致", "持久",
+        "速度", "普通", "快速", "超级快速", "计划", "模式", "默认权限", "完全访问",
+      ]);
+    }, () => {
+      expect(effort()).toBe("Persistent");
+      expect(thinkingIcons()).toEqual([BRAIN]);
+      expect(bolts()).toHaveLength(1);
+      expect(drawerTexts()).toEqual([
+        "模型", routedModel, "思考", "Low", "Medium", "High", "Extra high", "Max", "Ultra", "Persistent",
+        "Speed", "Normal", "Fast", "Ultrafast", "Plan", "模式", "Default permissions", "Full access",
+      ]);
+    }, path === "draft" ? openDrawer : undefined);
+  });
+
+  it("localizes the second-level effort page, its Persistent icon and the row that opens it", async () => {
+    const labels = {
+      auto: "Auto", off: "Off", minimal: "Minimal", low: "Low", medium: "Medium",
+      high: "High", xhigh: "Extra high", max: "Max", persistent: "Persistent",
+    };
+    controller = installNative();
+    await mount(mobileComposer("omp", "Persistent", {
+      thinkingItems: [thinkingItem("persistent", labels)], featureItems: [],
+      modeControl: modeControl("omp", [{ id: "write", label: "Write Approval" }], "write"),
+    }));
+    await openDrawer();
+    const row = () => renderer!.root.findByType("NativeSheetPage")
+      .findAllByType("NativeDetailRow").find((node) => node.props.testID === "agent-controls-thinking")!;
+    expect(drawerTexts()).toEqual(["模型", routedModel, "思考", "持久", "模式", "写入审批"]);
+    expect(row().props.accessibilityLabel).toBe("选择思考选项（持久）");
+    expect(thinkingIcons()).toEqual([INFINITY_ICON_DATA]);
+
+    // Picking a level reports its ID and returns to the first page.
+    const openLevels = () => act(() => row().props.onPress());
+    await openLevels();
+    await act(() => renderer!.root.findAllByType("NativeRadioRow")[3].props.onPress());
+    expect(selected).toEqual(["low"]);
+    await openLevels();
+
+    const brains = Object.keys(labels).slice(1).map(() => BRAIN);
+    await expectLifecycle(() => {
+      expect(drawerTexts()).toEqual(["自动", "关闭", "最低", "轻度", "中", "高", "极高", "最大", "持久"]);
+      expect(thinkingIcons()).toEqual([...brains, INFINITY_ICON_DATA]);
+    }, () => {
+      expect(drawerTexts()).toEqual(Object.values(labels));
+      expect(thinkingIcons()).toEqual([...brains, BRAIN]);
+    }, openLevels);
   });
 });

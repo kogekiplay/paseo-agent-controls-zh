@@ -163,8 +163,10 @@ export function install(
     const tab = pane?.querySelector('[data-testid^="workspace-tab-agent_"][aria-selected="true"]');
     const agentId = tab?.getAttribute("data-testid")?.slice("workspace-tab-agent_".length);
     const knownProvider = agentId ? providerForAgent(agentId) : undefined;
+    // On narrow screens 0.23 puts the sheet's test ID on its header, beside the list.
     const composer = control.closest('[data-testid="message-input-root"]')
-      ?? pane ?? control.closest('[data-testid="agent-controls-model-sheet"]');
+      ?? pane ?? control.closest('[data-testid="agent-controls-model-sheet"]')
+      ?? control.closest('[data-testid="agent-controls-settings-list"]');
     const model = composer?.querySelector('[data-testid="combined-model-selector"],[data-testid="agent-controls-model"]');
     // Drafts have no agent snapshot yet. Use the displayed provider/model family.
     const label = `${model?.getAttribute("aria-label") ?? ""} ${model?.textContent ?? ""}`;
@@ -336,10 +338,10 @@ export function install(
   function updateThinkingIcons() {
     const active = new Set<Element>();
     for (const control of Array.from(document.querySelectorAll(THINKING_TRIGGERS))) {
-      const translatedAria = translatePhrase(
-        control.getAttribute("aria-label") ?? "",
-        { thinking: true },
-      ).trim();
+      // A 0.23 settings row keeps its accessible name on an overlay button.
+      const aria = control.getAttribute("aria-label")
+        ?? control.querySelector("button[aria-label]")?.getAttribute("aria-label");
+      const translatedAria = translatePhrase(aria ?? "", { thinking: true }).trim();
       if (PERSISTENT_ARIAS.has(translatedAria) || isPersistentThinkingLabel(control.textContent)) {
         const svg = findBrainSvg(control);
         if (svg) applyThinkingIcon(svg, active);
@@ -352,6 +354,13 @@ export function install(
         if (header && header !== control
           && elementChildren(header).some((child) => isPersistentThinkingLabel(child.textContent))) {
           const svg = findBrainSvg(header);
+          if (svg) applyThinkingIcon(svg, active);
+        }
+        // 0.23 shows Codex levels as pills, with the icon in their section header.
+        const section = control.closest('[data-testid="agent-controls-thinking-section"]');
+        const selected = control.querySelector('[aria-selected="true"]');
+        if (section && isPersistentThinkingLabel(selected?.textContent)) {
+          const svg = findBrainSvg(section);
           if (svg) applyThinkingIcon(svg, active);
         }
       }

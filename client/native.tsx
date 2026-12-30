@@ -60,13 +60,21 @@ function moduleWith(value: unknown, key: string): Module | null {
   }
   return null;
 }
+/** 0.23's AgentSettingsDrawer receives every sheet control in one nested object. */
+function sheetControls(props: Props): Props | null {
+  const controls = props.controls;
+  return record(controls) && Array.isArray(controls.thinkingItems) && Array.isArray(controls.featureItems)
+    ? controls : null;
+}
 function providerOf(props: Props): string | undefined {
   return typeof props.provider === "string" ? props.provider
     : typeof props.selectedProvider === "string" ? props.selectedProvider : undefined;
 }
 function isFoldedModel(props: Props): boolean {
-  return Array.isArray(props.providers) && "thinkingLabel" in props
-    && typeof props.onSelect === "function";
+  // 0.23's CompactModelSheetShell renders its sheet through a callback and no
+  // longer receives the model list or its onSelect handler.
+  return "thinkingLabel" in props && (typeof props.renderSheet === "function"
+    || (Array.isArray(props.providers) && typeof props.onSelect === "function"));
 }
 const SUBAGENT_FACTS_PREFIX = "subagents-track-row-facts-";
 function isFoldedModelLabel(props: Props): boolean {
@@ -145,7 +153,7 @@ function groupKind(props: Props): Scope["kind"] | null {
   if (Array.isArray(props.modelSelectorProviders)
     && ("thinkingOptions" in props || "comboboxThinkingOptions" in props
       || Array.isArray(props.thinkingItems))) return "controls";
-  if (isFoldedModel(props)) return "controls";
+  if (isFoldedModel(props) || sheetControls(props)) return "controls";
   return null;
 }
 function isDesktopToolbar(props: Props): boolean {
@@ -207,19 +215,29 @@ function scoped(kind: Scope["kind"], provider?: string): Scope {
 function text(value: unknown, scope: TranslationContext): unknown {
   return typeof value === "string" ? translatePhrase(value, scope) : value;
 }
-function options(value: unknown, scope: TranslationContext, idKey = "id"): unknown {
+function options(
+  value: unknown, scope: TranslationContext, idKey = "id",
+  labelOf: (option: Props) => unknown = (option) => option.label,
+): unknown {
   if (!Array.isArray(value)) return value;
   let changed = false;
   const result = value.map((option: unknown) => {
-    if (!record(option) || typeof option[idKey] !== "string" || typeof option.label !== "string") {
-      return option;
-    }
-    const label = translatePhrase(option.label, scope);
-    if (label === option.label) return option;
+    if (!record(option) || typeof option[idKey] !== "string") return option;
+    const original = labelOf(option);
+    const label = text(original, scope);
+    if (label === original) return option;
     changed = true;
     return { ...option, label };
   });
   return changed ? result : value;
+}
+/** Mirrors Paseo's formatAgentModeLabel, which displays the ID of an unlabelled mode. */
+function modeLabel(option: Props): unknown {
+  if (option.label != null || typeof option.id !== "string") return option.label;
+  const words = option.id.replace(/[_-]+/g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/\s+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
 }
 function feature(value: unknown, scope: TranslationContext): unknown {
   if (!record(value) || typeof value.id !== "string" || typeof value.type !== "string") return value;
@@ -231,7 +249,7 @@ function feature(value: unknown, scope: TranslationContext): unknown {
 }
 function mode(value: unknown, provider?: string): unknown {
   if (!record(value) || !Array.isArray(value.modeOptions)) return value;
-  return { ...value, modeOptions: options(value.modeOptions, { provider }) };
+  return { ...value, modeOptions: options(value.modeOptions, { provider }, "id", modeLabel) };
 }
 type SpeedIconProps = { size?: number; color?: string; strokeWidth?: number; fill?: string };
 type SpeedIcon = ComponentType<SpeedIconProps>;
@@ -253,6 +271,7 @@ function doubleBoltIcon(Icon: SpeedIcon): SpeedIcon {
     );
   }
   doubleBoltIcons.set(Icon, DoubleBolt);
+  doubleBoltIcons.set(DoubleBolt, DoubleBolt);
   return DoubleBolt;
 }
 function persistentIconWrapper(create: Factory) {
@@ -347,8 +366,12 @@ function groupProps(props: Props, scope: Scope, helpers: PersistentIconHelpers):
     }
   }
   if ("optionControls" in props) result.optionControls = optionControls(props.optionControls, scope);
-  if ("modeOptions" in props) result.modeOptions = options(props.modeOptions, scope);
+  if ("modeOptions" in props) result.modeOptions = options(props.modeOptions, scope, "id", modeLabel);
   if ("modeControl" in props) result.modeControl = mode(props.modeControl, scope.provider);
+  // The drawer's pages mount in a portal that does not carry ScopeContext, so
+  // translate their labels here, while the provider is still known.
+  const controls = sheetControls(props);
+  if (controls) result.controls = groupProps(controls, scope, helpers);
   return result;
 }
 function displayProps(props: Props, scope: Scope, control = false): Props {
@@ -472,6 +495,9 @@ export function installNative(): TranslationController {
         if (record(props.ref)) anchors.set(props.ref, scope);
         if (active) {
           translated = displayProps(props, scope, true);
+          // SteppedSlider and SegmentedControl share the item's testID, but their
+          // `value` is the selected choice ID, never display text.
+          if (Array.isArray(props.options) && "value" in props) translated.value = props.value;
           if (control === "thinking" && isPersistentThinkingLabel(props.value)) {
             scope = { ...scope, persistentIcon: true };
             if (typeof props.icon === "function" || record(props.icon)) {
@@ -588,7 +614,7 @@ export function installNative(): TranslationController {
       // fit, wasting a large part of a phone's model slot for routed names.
       // The native Text uses the same row/font budget and clips at the last
       // fitting glyph. Keep the exact model string and the surrounding trigger.
-      const { text: modelText, ...labelProps } = props;
+      const { text: modelText, widthScope: _widthScope, ...labelProps } = props;
       const element = active && inherited.foldedModel && isFoldedModelLabel(props)
         ? create(Text, { ...labelProps, numberOfLines: 1, ellipsizeMode: "tail" }, modelText)
         : group === "controls" && isDesktopToolbar(props)
