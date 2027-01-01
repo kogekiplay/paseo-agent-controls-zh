@@ -3,11 +3,26 @@ import { useSyncExternalStore } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import type { TranslationController } from "./web";
 
-export function createSettingsScreen(controller: TranslationController) {
+declare const document: unknown;
+
+export interface SettingsScreenOptions {
+  persisted?: boolean;
+}
+
+function isWebDom(): boolean {
+  return Platform.OS === "web" && typeof document !== "undefined";
+}
+
+export function createSettingsScreen(
+  controller: TranslationController,
+  options?: SettingsScreenOptions,
+) {
   return function TranslationSettings({ theme, layout }: PluginSurfaceProps) {
     const enabled = useSyncExternalStore(
       controller.subscribe, controller.getEnabled, controller.getEnabled,
     );
+    const persisted = options?.persisted ?? isWebDom();
+    const isMobile = Platform.OS === "ios" || Platform.OS === "android";
     return (
       <ScrollView style={{ flex: 1, backgroundColor: theme.colors.surface0 }}
         contentContainerStyle={{ padding: layout.compact ? 16 : 24, gap: 20 }}>
@@ -48,14 +63,14 @@ export function createSettingsScreen(controller: TranslationController) {
         </View>
         <Text style={{ color: theme.colors.foregroundMuted, fontSize: 14, lineHeight: 22 }}>
           使用本地词典补全 Paseo 的简体中文界面，并翻译智能体控件。聊天正文与模型名称按原文显示。
-          {Platform.OS === "web" ? "开关保存在当前客户端。" : "原生端开关在当前运行期间有效，重新启动后默认开启。"}
+          {persisted ? "开关保存在当前客户端。" : "原生端开关在当前运行期间有效，重新启动后默认开启。"}
           关闭开关或卸载插件后自动恢复宿主原文。
         </Text>
-        {Platform.OS !== "web" && controller.supported && (
+        {!persisted && controller.supported && (
           <Text style={{ color: theme.colors.foregroundMuted, fontSize: 14, lineHeight: 22 }}>
-            安装或更新后，请返回会话列表，再进入会话一次，让现有控件重新渲染。
-            平板工具栏优先保留思考强度和权限文字，长模型名称按可用宽度缩短。
-            会根据工具栏实际宽度和系统字号恢复被紧凑布局隐藏的思考强度；分屏过窄时仍保留图标。
+            {isMobile
+              ? "安装或更新后，请返回会话列表，再进入会话一次，让现有控件重新渲染。平板工具栏优先保留思考强度和权限文字，长模型名称按可用宽度缩短。会根据工具栏实际宽度和系统字号恢复被紧凑布局隐藏的思考强度；分屏过窄时仍保留图标。"
+              : "安装或更新后，请切换会话或重新进入当前会话，让已渲染的控件刷新。"}
           </Text>
         )}
       </ScrollView>

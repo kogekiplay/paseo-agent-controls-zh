@@ -1,17 +1,26 @@
 import React, {
-  createRef, forwardRef, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode,
+  createRef, forwardRef, memo, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode,
 } from "react";
 import JsxRuntime from "react/jsx-runtime";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Yoga from "yoga-layout";
+import type { PluginClientContext, PluginSurfaceProps } from "@getpaseo/plugin/client";
+import contribute from "../index.client";
 import { installNative } from "../client/native";
+import { createSettingsScreen } from "../client/settings";
 import type { TranslationController } from "../client/web";
 import { INFINITY_ICON_DATA, INFINITY_ICON_NODE } from "../shared/thinking-icon";
 
 const nativeMetrics = vi.hoisted(() => ({ fontScale: 1 }));
+const nativePlatform = vi.hoisted(() => ({ OS: "ios" as string }));
 vi.mock("react-native", () => ({
-  Text: "NativeText", View: "NativeMeasure", useWindowDimensions: () => nativeMetrics,
+  Platform: nativePlatform,
+  Pressable: "NativePressable",
+  ScrollView: "NativeScrollView",
+  Text: "NativeText",
+  View: "NativeMeasure",
+  useWindowDimensions: () => nativeMetrics,
 }));
 
 // Matches the native AgentControls -> AgentControlTrigger -> Combobox prop
@@ -247,6 +256,7 @@ function foldedModel(onSelect = () => {}) {
 
 beforeEach(() => {
   nativeMetrics.fontScale = 1;
+  nativePlatform.OS = "ios";
   selected = [];
   Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
   vi.spyOn(console, "error").mockImplementation((message, ...args) => {
@@ -429,12 +439,13 @@ describe("native render adapter", () => {
     await mount(itemToolbar({ featureItems: [unowned], presentation: {
       ...condensed, foldControls: true,
     } }));
-    await measureToolbar(1000);
+    expect(renderer!.root.findAllByProps({ testID: "agent-controls-zh-toolbar-measure" })).toHaveLength(0);
     expect(renderer!.root.findByType(ItemControls).props.featureItems[0]).toBe(unowned);
     expect(renderer!.root.findAllByType("NativePressable")[0].props.showToolbarLabel).toBe(false);
     await act(() => renderer!.update(itemToolbar({ presentation: {
       ...condensed, showModeLabel: false, foldControls: false,
     } })));
+    expect(renderer!.root.findAllByProps({ testID: "agent-controls-zh-toolbar-measure" })).toHaveLength(0);
     expect(renderer!.root.findAllByType("NativePressable")[0].props.showToolbarLabel).toBe(false);
   });
 
@@ -491,7 +502,7 @@ describe("native render adapter", () => {
     controller = installNative();
     const tight = { ...condensed, showModeLabel: false };
     await mount(adaptiveToolbar({ presentation: tight }));
-    await measureToolbar(260);
+    expect(renderer!.root.findAllByProps({ testID: "agent-controls-zh-toolbar-measure" })).toHaveLength(0);
     expect(renderer!.root.findByType(AdaptiveToolbar).props.presentation).toBe(tight);
     expect(renderer!.root.findAllByType("NativePressable").slice(0, 2)
       .map((node) => node.props.showToolbarLabel)).toEqual([false, false]);
@@ -1781,5 +1792,500 @@ describe("Paseo 0.23.0 mobile settings drawer", () => {
       expect(drawerTexts()).toEqual(Object.values(labels));
       expect(thinkingIcons()).toEqual([...brains, BRAIN]);
     }, openLevels);
+  });
+});
+
+describe("GPUI desktop native compatibility", () => {
+  const theme: PluginSurfaceProps["theme"] = {
+    colors: {
+      surface0: "#fff", foreground: "#111", foregroundMuted: "#555", border: "#ddd",
+    },
+  } as PluginSurfaceProps["theme"];
+  const allSettingsText = (tree: ReactTestRenderer) => tree.root
+    .findAllByType("NativeText")
+    .map((node) => {
+      const value = node.props.children;
+      return Array.isArray(value) ? value.join("") : String(value ?? "");
+    })
+    .join("\n");
+
+  it("re-renders mounted controls, agent-pane-subtitle and subagents-track-row-facts on async refresh and splits Claude vs Codex/Antigravity", async () => {
+    const providers = new Map<string, string>();
+    const MemoPaneSubtitle = memo(function MemoPaneSubtitle({
+      serverId: _serverId, agentId: _agentId, text,
+    }: { serverId: string; agentId: string; text: string }) {
+      return rawJsx.jsx("NativeText", { testID: "agent-pane-subtitle", children: text });
+    });
+    function ProviderlessControls(props: Record<string, any>) {
+      return rawJsx.jsx("NativeProviderlessControls", {
+        tag: props.tag,
+        labels: props.thinkingItems[0].choices.map((choice: { label: string }) => choice.label),
+      });
+    }
+    function AgentPane({ serverId, agentId }: { serverId: string; agentId: string }) {
+      return rawJsx.jsxs("NativeView", {
+        children: [
+          rawJsx.jsx(MemoPaneSubtitle, {
+            serverId,
+            agentId,
+            text: "Custom Alias · Low · Full access · 40k / 200k tokens (20%)",
+          }),
+          rawJsx.jsx(ProviderlessControls, {
+            tag: "inherited",
+            modelSelectorProviders: [],
+            thinkingItems: [{
+              id: "thinking",
+              type: "select",
+              testID: "agent-thinking-selector",
+              title: "Thinking",
+              value: "max",
+              choices: [
+                { value: "low", label: "Low" },
+                { value: "max", label: "Max" },
+                { value: "ultra", label: "Ultra code" },
+              ],
+            }],
+            featureItems: [],
+          }),
+          rawJsx.jsx("NativeText", {
+            testID: "subagents-track-row-facts-sub-claude",
+            children: "Custom Worker · Max · Accept edits · 10k / 200k tokens (5%)",
+          }),
+          rawJsx.jsx("NativeText", {
+            testID: "subagents-track-row-facts-sub-codex",
+            children: "Custom Worker · Low · Full access · 10k / 200k tokens (5%)",
+          }),
+        ],
+      });
+    }
+
+    controller = installNative((agentId) => providers.get(agentId));
+    expect(controller.getEnabled()).toBe(true);
+
+    await mount(rawJsx.jsxs("NativeView", {
+      children: [
+        rawJsx.jsx(AgentPane, { serverId: "srv-local", agentId: "ag-main" }),
+        rawJsx.jsx(ProviderlessControls, {
+          tag: "direct-agentId",
+          agentId: "ag-direct",
+          modelSelectorProviders: [],
+          thinkingItems: [{
+            id: "thinking",
+            type: "select",
+            testID: "agent-thinking-selector",
+            title: "Thinking",
+            value: "low",
+            choices: [
+              { value: "low", label: "Low" },
+              { value: "max", label: "Max" },
+              { value: "ultra", label: "Ultra" },
+            ],
+          }],
+          featureItems: [],
+        }),
+      ],
+    }));
+
+    const textById = (testID: string) => renderer!.root
+      .findAllByType("NativeText")
+      .find((node) => node.props.testID === testID)!.props.children;
+    const labelsByTag = (tag: string) => renderer!.root
+      .findAllByType("NativeProviderlessControls")
+      .find((node) => node.props.tag === tag)!.props.labels;
+
+    // Before async subscription snapshot populates providers, Codex/default wording is used.
+    expect(textById("agent-pane-subtitle"))
+      .toBe("Custom Alias · 轻度 · 完全访问 · 40k / 200k tokens (20%)");
+    expect(textById("subagents-track-row-facts-sub-claude"))
+      .toBe("Custom Worker · 最大 · 自动接受编辑 · 10k / 200k tokens (5%)");
+    expect(textById("subagents-track-row-facts-sub-codex"))
+      .toBe("Custom Worker · 轻度 · 完全访问 · 10k / 200k tokens (5%)");
+    expect(labelsByTag("inherited")).toEqual(["轻度", "最大", "极致"]);
+    expect(labelsByTag("direct-agentId")).toEqual(["轻度", "最大", "极致"]);
+
+    // Async snapshot populates providers and calls refresh() while enabled remains true.
+    providers.set("ag-main", "claude");
+    providers.set("ag-direct", "claude");
+    providers.set("sub-claude", "claude");
+    providers.set("sub-codex", "codex");
+    await act(() => { controller!.refresh(); });
+    expect(controller.getEnabled()).toBe(true);
+
+    expect(textById("agent-pane-subtitle"))
+      .toBe("Custom Alias · 低 · 完全访问 · 40k / 200k tokens (20%)");
+    expect(textById("subagents-track-row-facts-sub-claude"))
+      .toBe("Custom Worker · 最高 · 自动接受编辑 · 10k / 200k tokens (5%)");
+    // Codex subagent inside a Claude parent pane must keep Codex wording ("轻度").
+    expect(textById("subagents-track-row-facts-sub-codex"))
+      .toBe("Custom Worker · 轻度 · 完全访问 · 10k / 200k tokens (5%)");
+    expect(labelsByTag("inherited")).toEqual(["低", "最高", "Ultracode"]);
+    expect(labelsByTag("direct-agentId")).toEqual(["低", "最高", "Ultracode"]);
+
+    // Switching ag-main to antigravity updates pane subtitle & inherited controls without touching sub-claude.
+    providers.set("ag-main", "antigravity");
+    await act(() => { controller!.refresh(); });
+    expect(textById("agent-pane-subtitle"))
+      .toBe("Custom Alias · 轻度 · 完全访问 · 40k / 200k tokens (20%)");
+    expect(labelsByTag("inherited")).toEqual(["轻度", "最大", "极致"]);
+    expect(textById("subagents-track-row-facts-sub-claude"))
+      .toBe("Custom Worker · 最高 · 自动接受编辑 · 10k / 200k tokens (5%)");
+
+    // Disable -> restore English; re-enable -> keep latest provider split; dispose -> restore English.
+    await act(() => { controller!.setEnabled(false); });
+    expect(textById("agent-pane-subtitle"))
+      .toBe("Custom Alias · Low · Full access · 40k / 200k tokens (20%)");
+    expect(textById("subagents-track-row-facts-sub-claude"))
+      .toBe("Custom Worker · Max · Accept edits · 10k / 200k tokens (5%)");
+    expect(labelsByTag("direct-agentId")).toEqual(["Low", "Max", "Ultra"]);
+
+    await act(() => { controller!.setEnabled(true); });
+    expect(textById("agent-pane-subtitle"))
+      .toBe("Custom Alias · 轻度 · 完全访问 · 40k / 200k tokens (20%)");
+    expect(textById("subagents-track-row-facts-sub-claude"))
+      .toBe("Custom Worker · 最高 · 自动接受编辑 · 10k / 200k tokens (5%)");
+    expect(labelsByTag("direct-agentId")).toEqual(["低", "最高", "Ultracode"]);
+
+    await act(() => { controller!.dispose(); });
+    expect(textById("agent-pane-subtitle"))
+      .toBe("Custom Alias · Low · Full access · 40k / 200k tokens (20%)");
+    expect(labelsByTag("direct-agentId")).toEqual(["Low", "Max", "Ultra"]);
+  });
+
+  it("mounts zero tablet measurement probes on GPUI desktop toolbars while translating controls, menus and tooltips", async () => {
+    function GpuiDesktopToolbar(props: Record<string, any>) {
+      const speedAnchor = useRef(null);
+      const modeAnchor = useRef(null);
+      const thinking = props.thinkingItems[0];
+      const speed = props.featureItems[0];
+      const plan = props.featureItems[1];
+      return rawJsx.jsxs("NativeView", {
+        children: [
+          rawJsx.jsx(Control, {
+            testID: thinking.testID,
+            surface: "toolbar",
+            label: thinking.title,
+            value: thinking.choices[0].label,
+            tooltip: thinking.tooltip,
+          }),
+          rawJsx.jsx(Control, {
+            testID: speed.testID,
+            ref: speedAnchor,
+            surface: "toolbar",
+            label: speed.title,
+            value: speed.choices[0].label,
+            tooltip: speed.tooltip,
+          }),
+          rawJsx.jsx(Menu, {
+            anchorRef: speedAnchor,
+            options: speed.choices.map((c: { value: string; label: string }) => ({ id: c.value, label: c.label })),
+            value: speed.value,
+            open: true,
+            onOpenChange: () => {},
+            onSelect: () => {},
+            header: { title: "Speed" },
+          }),
+          rawJsx.jsx(Control, {
+            testID: plan.testID,
+            surface: "toolbar",
+            label: plan.title,
+            tooltip: plan.tooltip,
+          }),
+          rawJsx.jsx(Control, {
+            testID: "mode-control",
+            ref: modeAnchor,
+            surface: "toolbar",
+            label: "Mode",
+            value: props.modeControl.modeOptions[0].label,
+          }),
+          rawJsx.jsx(Menu, {
+            anchorRef: modeAnchor,
+            options: props.modeControl.modeOptions,
+            value: props.modeControl.selectedModeId,
+            open: true,
+            onOpenChange: () => {},
+            onSelect: () => {},
+            header: { title: "Mode", search: { placeholder: "Search modes...", onChange: () => {} } },
+          }),
+        ],
+      });
+    }
+
+    controller = installNative();
+    await mount(rawJsx.jsx(GpuiDesktopToolbar, {
+      provider: "codex",
+      modelSelectorProviders: [],
+      thinkingItems: [{
+        id: "thinking",
+        type: "select",
+        testID: "agent-thinking-selector",
+        title: "Thinking",
+        tooltip: "Select thinking option (Extra high)",
+        value: "xhigh",
+        choices: [{ value: "xhigh", label: "Extra high" }],
+      }],
+      featureItems: [
+        {
+          id: "feature-service_tier",
+          type: "select",
+          testID: "agent-feature-service_tier",
+          title: "Speed",
+          tooltip: "Speed: Fast",
+          value: "priority",
+          choices: [{ value: "priority", label: "Fast" }, { value: "default", label: "Standard" }],
+        },
+        {
+          id: "feature-plan_mode",
+          type: "toggle",
+          testID: "agent-feature-plan_mode",
+          title: "Plan",
+          tooltip: "Toggle plan mode",
+          value: false,
+        },
+      ],
+      modeControl: {
+        modeOptions: [{ id: "full-access", label: "Full access" }],
+        selectedModeId: "full-access",
+      },
+      glyphs: { icon: { size: 20 }, label: { size: 20 } },
+      presentation: {
+        showCarets: true,
+        showThinkingLabel: true,
+        showModeLabel: true,
+        foldControls: false,
+        aggregateFeatures: false,
+      },
+    }));
+
+    // Zero tablet probes injected into the GPUI desktop toolbar container.
+    expect(renderer!.root.findAllByProps({ testID: "agent-controls-zh-toolbar-measure" })).toHaveLength(0);
+    expect(controls().map((node) => ({
+      testID: node.props.testID,
+      label: node.props.label,
+      value: node.props.value,
+      tooltip: node.props.tooltip,
+    }))).toEqual([
+      { testID: "agent-thinking-selector", label: "思考强度", value: "极高", tooltip: "选择思考强度（极高）" },
+      { testID: "agent-feature-service_tier", label: "速度", value: "快速", tooltip: "速度：快速" },
+      { testID: "agent-feature-plan_mode", label: "计划", value: undefined, tooltip: "切换计划模式" },
+      { testID: "mode-control", label: "模式", value: "完全访问", tooltip: undefined },
+    ]);
+    const menus = renderer!.root.findAllByType("NativeMenu");
+    expect(menus[0].props.header.title).toBe("速度");
+    expect(menus[1].props.header.title).toBe("模式");
+    expect(menus[1].props.header.search.placeholder).toBe("搜索模式…");
+    expect(options()).toEqual(["快速", "标准", "完全访问"]);
+  });
+
+  it.each(["macos", "windows", "linux"])(
+    "renders GPUI desktop settings copy for Platform.OS=%s even when layout.platform is web, and toggles translation",
+    async (os) => {
+      nativePlatform.OS = os;
+      controller = installNative();
+      const Settings = createSettingsScreen(controller);
+      let settingsRenderer: ReactTestRenderer | undefined;
+      try {
+        await act(() => {
+          settingsRenderer = create(React.createElement(Settings, {
+            theme,
+            host: { id: "local", label: "Local" },
+            layout: { compact: false, platform: "web" },
+          }));
+        });
+        const copy = allSettingsText(settingsRenderer!);
+        expect(copy).toContain("原生端开关在当前运行期间有效，重新启动后默认开启。");
+        expect(copy).not.toContain("开关保存在当前客户端。");
+        expect(copy).toContain("安装或更新后，请切换会话或重新进入当前会话，让已渲染的控件刷新。");
+        expect(copy).not.toContain("平板工具栏");
+        expect(copy).toContain("已开启");
+
+        await act(() => settingsRenderer!.root.findByType("NativePressable").props.onPress());
+        expect(controller.getEnabled()).toBe(false);
+        expect(allSettingsText(settingsRenderer!)).toContain("已关闭");
+
+        await act(() => settingsRenderer!.root.findByType("NativePressable").props.onPress());
+        expect(controller.getEnabled()).toBe(true);
+        expect(allSettingsText(settingsRenderer!)).toContain("已开启");
+      } finally {
+        if (settingsRenderer) await act(() => settingsRenderer!.unmount());
+      }
+    },
+  );
+
+  it("distinguishes mobile (ios/android), web-without-DOM, and persisted web DOM copy in settings", async () => {
+    controller = installNative();
+    const renderCopy = async (
+      os: string,
+      layoutPlatform: "ios" | "android" | "web",
+      options?: { persisted?: boolean },
+    ) => {
+      nativePlatform.OS = os;
+      const Settings = createSettingsScreen(controller!, options);
+      let tree: ReactTestRenderer | undefined;
+      try {
+        await act(() => {
+          tree = create(React.createElement(Settings, {
+            theme,
+            host: { id: "local", label: "Local" },
+            layout: { compact: os === "ios" || os === "android", platform: layoutPlatform },
+          }));
+        });
+        return allSettingsText(tree!);
+      } finally {
+        if (tree) await act(() => tree!.unmount());
+      }
+    };
+
+    for (const mobile of ["ios", "android"] as const) {
+      const mobileCopy = await renderCopy(mobile, mobile);
+      expect(mobileCopy).toContain("原生端开关在当前运行期间有效，重新启动后默认开启。");
+      expect(mobileCopy).toContain("平板工具栏");
+      expect(mobileCopy).toContain("返回会话列表");
+    }
+
+    // Platform.OS === "web" with no document in Node/GPUI falls back to non-persisted desktop native copy.
+    expect(typeof (globalThis as Record<string, unknown>).document).toBe("undefined");
+    const headlessWebCopy = await renderCopy("web", "web");
+    expect(headlessWebCopy).toContain("原生端开关在当前运行期间有效，重新启动后默认开启。");
+    expect(headlessWebCopy).not.toContain("开关保存在当前客户端。");
+    expect(headlessWebCopy).toContain("切换会话或重新进入当前会话");
+    expect(headlessWebCopy).not.toContain("平板工具栏");
+
+    // Electron / Web DOM explicitly passes { persisted: true }.
+    const electronCopy = await renderCopy("web", "web", { persisted: true });
+    expect(electronCopy).toContain("开关保存在当前客户端。");
+    expect(electronCopy).not.toContain("原生端开关在当前运行期间有效");
+    expect(electronCopy).not.toContain("切换会话或重新进入当前会话");
+    expect(electronCopy).not.toContain("平板工具栏");
+  });
+
+  it.each(["macos", "windows", "linux", "web"])(
+    "routes contribute() to native + i18n and subscribes to client.paseo.agents.list when Platform.OS=%s without document",
+    async (os) => {
+      nativePlatform.OS = os;
+      expect(typeof (globalThis as Record<string, unknown>).document).toBe("undefined");
+      expect(typeof (globalThis as Record<string, unknown>).localStorage).toBe("undefined");
+
+      let handlers: {
+        snapshot?: (payload: { entries: { agent: { id: string; provider: string } }[] }) => void;
+        update?: (message: {
+          type: string;
+          payload: { kind: "upsert"; agent: { id: string; provider: string } }
+            | { kind: "remove"; agentId: string };
+        }) => void;
+      } | undefined;
+      let observedSignal: AbortSignal | undefined;
+      let Settings: React.ComponentType<PluginSurfaceProps> | undefined;
+
+      const cleanup = contribute({
+        paseo: {
+          agents: {
+            list: vi.fn(async ({ signal }: { signal?: AbortSignal }) => {
+              observedSignal = signal;
+              return {
+                subscription: {
+                  subscribe: (cb: typeof handlers) => {
+                    handlers = cb;
+                  },
+                },
+              };
+            }),
+          },
+        },
+        addSettingsScreen: ({ Component }: { Component: React.ComponentType<PluginSurfaceProps> }) => {
+          Settings = Component;
+          return () => {};
+        },
+        addCommandCenterItem: () => () => {},
+      } as unknown as PluginClientContext);
+
+      let settingsTree: ReactTestRenderer | undefined;
+      try {
+        await act(async () => { await Promise.resolve(); });
+        expect(rawJsx.jsx).not.toBe(initialJsx);
+        expect(handlers).toBeDefined();
+        expect(observedSignal?.aborted).toBe(false);
+
+        function PaneSubtitle({ serverId: _s, agentId: _a, text }: { serverId: string; agentId: string; text: string }) {
+          return rawJsx.jsx("NativeText", { testID: "agent-pane-subtitle", children: text });
+        }
+        await mount(rawJsx.jsxs("NativeView", {
+          children: [
+            rawJsx.jsx(PaneSubtitle, {
+              serverId: "srv-1",
+              agentId: "ag-1",
+              text: "Custom Model · Low · Full access",
+            }),
+            rawJsx.jsx("NativeText", {
+              testID: "subagents-track-row-facts-sub-1",
+              children: "Custom Sub · Max · Accept edits",
+            }),
+          ],
+        }));
+
+        const textById = (id: string) => renderer!.root
+          .findAllByType("NativeText")
+          .find((node) => node.props.testID === id)!.props.children;
+
+        expect(textById("agent-pane-subtitle")).toBe("Custom Model · 轻度 · 完全访问");
+        expect(textById("subagents-track-row-facts-sub-1")).toBe("Custom Sub · 最大 · 自动接受编辑");
+
+        await act(() => {
+          handlers!.snapshot!({
+            entries: [
+              { agent: { id: "ag-1", provider: "claude" } },
+              { agent: { id: "sub-1", provider: "claude" } },
+            ],
+          });
+        });
+        expect(textById("agent-pane-subtitle")).toBe("Custom Model · 低 · 完全访问");
+        expect(textById("subagents-track-row-facts-sub-1")).toBe("Custom Sub · 最高 · 自动接受编辑");
+
+        await act(() => {
+          handlers!.update!({
+            type: "agent_update",
+            payload: { kind: "upsert", agent: { id: "ag-1", provider: "codex" } },
+          });
+        });
+        expect(textById("agent-pane-subtitle")).toBe("Custom Model · 轻度 · 完全访问");
+        expect(textById("subagents-track-row-facts-sub-1")).toBe("Custom Sub · 最高 · 自动接受编辑");
+
+        await act(() => {
+          handlers!.update!({
+            type: "agent_update",
+            payload: { kind: "remove", agentId: "sub-1" },
+          });
+        });
+        expect(textById("subagents-track-row-facts-sub-1")).toBe("Custom Sub · 最大 · 自动接受编辑");
+
+        await act(() => {
+          settingsTree = create(React.createElement(Settings!, {
+            theme,
+            host: { id: "local", label: "Local" },
+            layout: { compact: false, platform: "web" },
+          }));
+        });
+        const settingsCopy = allSettingsText(settingsTree!);
+        expect(settingsCopy).toContain("原生端开关在当前运行期间有效，重新启动后默认开启。");
+        expect(settingsCopy).toContain("切换会话或重新进入当前会话");
+        expect(settingsCopy).not.toContain("平板工具栏");
+      } finally {
+        if (settingsTree) await act(() => settingsTree!.unmount());
+        if (renderer) await act(() => renderer!.unmount());
+        renderer = undefined;
+        await act(() => { cleanup(); });
+      }
+      expect(observedSignal?.aborted).toBe(true);
+    },
+  );
+
+  it("tolerates minimal PluginClientContext without client.paseo on native platforms", () => {
+    nativePlatform.OS = "macos";
+    const cleanup = contribute({
+      addSettingsScreen: () => () => {},
+      addCommandCenterItem: () => () => {},
+    } as unknown as PluginClientContext);
+    expect(rawJsx.jsx).not.toBe(initialJsx);
+    cleanup();
+    expect(rawJsx.jsx).toBe(initialJsx);
   });
 });

@@ -6,6 +6,8 @@ The Codex Persistent (持久) thinking control displays an infinity icon (∞) i
 
 Supports Paseo 0.15.4 through 0.23.x on desktop, browser, native iOS and native Android clients. On Paseo 0.17.x through 0.23.x, the plugin fills gaps in the built-in `zh-CN` resources. It keeps existing Chinese text and applies a translation only when its placeholders match the host string. Choose Simplified Chinese in Paseo to see them. Composer translations also work on the supported 0.15 and 0.16 versions. On phones, use the host where the plugin is installed. After an update, return to the agent list and reopen the conversation. Translation starts enabled.
 
+On Paseo's native GPUI desktop client for macOS, Windows and Linux, switch conversations after an update to refresh controls, menus and tooltips. Native clients subscribe to agent updates over the existing Paseo connection and match agent IDs to providers in memory. Each agent and subagent gets its own provider's effort labels.
+
 On Paseo 0.23 for iOS and Android, the compact model button shows the thinking level in Chinese. Tap it to see translated thinking levels, speed, plan mode and permissions in the agent settings drawer, including slider labels and options on secondary pages.
 
 On native toolbars, effort and permission labels keep their width while long model names shorten to fit. Condensed tablet toolbars restore hidden effort text when the local row width and system font scale permit. Narrow split views and phone controls keep Paseo's icon layout, and selection sheets keep their original sizing.

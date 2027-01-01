@@ -43,7 +43,7 @@ const ScopeContext = createContext<Scope>({ kind: "none" });
 const OWNER = Symbol.for("paseo.agent-controls-zh.native.cleanup");
 const THINKING = new Set(["agent-thinking-selector", "agent-controls-thinking"]);
 const SPEED_MENU_MIN_WIDTH = 160;
-const CONTROL_TEXT = ["label", "value", "accessibilityLabel", "title", "placeholder", "searchPlaceholder"] as const;
+const CONTROL_TEXT = ["label", "value", "accessibilityLabel", "title", "placeholder", "searchPlaceholder", "tooltip"] as const;
 const NONE: Scope = { kind: "none" };
 const PERSISTENT_SCOPE: Scope = { kind: "thinking", thinking: true, persistentIcon: true };
 
@@ -147,8 +147,11 @@ function translateElementText(node: unknown, translator: (value: string) => stri
   }
   return node;
 }
+function isAgentHost(props: Props): boolean {
+  return typeof props.serverId === "string"
+    && typeof props.agentId === "string" && props.agentId.length > 0;
+}
 function groupKind(props: Props): Scope["kind"] | null {
-  if (!providerOf(props)) return null;
   if (Array.isArray(props.modeOptions) && typeof props.onSelectMode === "function") return "mode";
   if (Array.isArray(props.modelSelectorProviders)
     && ("thinkingOptions" in props || "comboboxThinkingOptions" in props
@@ -165,15 +168,19 @@ function isDesktopToolbar(props: Props): boolean {
     && record(props.thinkingAnchorRef) && typeof props.canSelectThinking === "boolean"
     && typeof props.glyphSize === "number";
 }
+function needsTabletProbe(props: Props): boolean {
+  if (!isDesktopToolbar(props)) return false;
+  const presentation = props.presentation as Props;
+  return !presentation.showThinkingLabel && Boolean(presentation.showModeLabel)
+    && !presentation.foldControls && Boolean(presentation.aggregateFeatures);
+}
 function tabletPresentation(props: Props, width: number, fontScale: number): unknown {
   const presentation = props.presentation;
   const items = Array.isArray(props.thinkingItems) ? props.thinkingItems.filter(record) : null;
   const thinking = items?.find((item) => item.testID === "agent-thinking-selector"
     && item.type === "select");
   const canSelectThinking = items ? Boolean(thinking) : props.canSelectThinking;
-  if (!record(presentation) || presentation.showThinkingLabel || !presentation.showModeLabel
-    || presentation.foldControls || !presentation.aggregateFeatures
-    || !canSelectThinking || width <= 0) return presentation;
+  if (!record(presentation) || !needsTabletProbe(props) || !canSelectThinking || width <= 0) return presentation;
   const scale = Number.isFinite(fontScale) ? Math.max(1, fontScale) : 1;
   // Conservative text budget at the host's base font size. Use local toolbar
   // width rather than device width: a tablet can have a sidebar or split pane.
@@ -410,7 +417,9 @@ function header(value: unknown, scope: Scope): unknown {
  * underlying CommonJS module in `default`. Intercept element construction only;
  * never modify React internals, original props, option IDs or callbacks.
  */
-export function installNative(): TranslationController {
+export function installNative(
+  providerForAgent: (agentId: string) => string | undefined = () => undefined,
+): TranslationController {
   const resolvedJsx = moduleWith(JsxRuntime, "jsx");
   const resolvedReact = moduleWith(React, "createElement");
   if (!resolvedJsx || !resolvedReact || !moduleWith(resolvedJsx, "jsxs")) {
@@ -425,6 +434,7 @@ export function installNative(): TranslationController {
   if (typeof previous === "function") previous();
   let enabled = true;
   let disposed = false;
+  let revision = 0;
   const listeners = new Set<() => void>();
   const anchors = new WeakMap<object, Scope>();
   const wrappers = new Map<unknown, ComponentType<Props>>();
@@ -441,6 +451,7 @@ export function installNative(): TranslationController {
     return () => { listeners.delete(listener); };
   };
   const getEnabled = () => enabled && !disposed;
+  const getSnapshot = () => (enabled && !disposed ? revision + 1 : 0);
   const notify = () => { for (const listener of Array.from(listeners)) listener(); };
 
   function NativeToolbar({ originalType, elementProps, active }: {
@@ -479,17 +490,22 @@ export function installNative(): TranslationController {
     const cached = wrappers.get(originalType);
     if (cached) return cached;
     function TranslatedAgentControl(props: Props): ReactNode {
-      const active = useSyncExternalStore(subscribe, getEnabled, getEnabled);
+      const active = useSyncExternalStore(subscribe, getSnapshot, getSnapshot) > 0;
       const inherited = useContext(ScopeContext);
       const group = groupKind(props);
       const control = controlKind(props);
-      let scope = group ? scoped(group, providerOf(props)) : inherited;
+      const resolvedProvider = providerOf(props)
+        ?? (typeof props.agentId === "string" && props.agentId.length > 0
+          ? providerForAgent(props.agentId)
+          : undefined)
+        ?? inherited.provider;
+      let scope = group ? scoped(group, resolvedProvider) : inherited;
       if (group && isFoldedModel(props)) scope.foldedModel = true;
       let translated = props;
       if (group) {
         if (active) translated = groupProps(props, scope, persistentHelpers);
       } else if (control) {
-        scope = scoped(control, inherited.provider);
+        scope = scoped(control, resolvedProvider);
         scope.surface = props.surface === "toolbar" || props.surface === "sheet"
           ? props.surface : inherited.surface;
         if (record(props.ref)) anchors.set(props.ref, scope);
@@ -540,7 +556,13 @@ export function installNative(): TranslationController {
         }
       } else if (isFactsLine(props)) {
         if (active) {
-          const next = translateFactsLine(props.children as string, inherited.provider);
+          const testID = props.testID as string;
+          const subagentId = testID.startsWith(SUBAGENT_FACTS_PREFIX)
+            ? testID.slice(SUBAGENT_FACTS_PREFIX.length)
+            : "";
+          const provider = (subagentId ? providerForAgent(subagentId) : undefined)
+            ?? resolvedProvider;
+          const next = translateFactsLine(props.children as string, provider);
           if (next !== props.children) translated = { ...props, children: next };
         }
       } else if (isToolBadge(props)) {
@@ -570,7 +592,7 @@ export function installNative(): TranslationController {
           }
         }
       } else if (isQuestionCard(props)) {
-        scope = { kind: "question", provider: inherited.provider };
+        scope = { kind: "question", provider: resolvedProvider };
       } else if (inherited.kind === "question" && isQuestionNavItem(props)) {
         if (active) {
           const next = translateQuestionHeader(props.header as string);
@@ -609,6 +631,13 @@ export function installNative(): TranslationController {
             translated = { ...props, accessibilityLabel: nextA11y, children: nextChildren };
           }
         }
+      } else if (isAgentHost(props)) {
+        if (active) {
+          const hostProvider = providerForAgent(props.agentId as string);
+          if (hostProvider && hostProvider !== inherited.provider) {
+            scope = { ...inherited, provider: hostProvider };
+          }
+        }
       }
       // 0.16's TailEllipsisText drops an entire trailing word when it cannot
       // fit, wasting a large part of a phone's model slot for routed names.
@@ -617,7 +646,7 @@ export function installNative(): TranslationController {
       const { text: modelText, widthScope: _widthScope, ...labelProps } = props;
       const element = active && inherited.foldedModel && isFoldedModelLabel(props)
         ? create(Text, { ...labelProps, numberOfLines: 1, ellipsizeMode: "tail" }, modelText)
-        : group === "controls" && isDesktopToolbar(props)
+        : group === "controls" && needsTabletProbe(props)
         ? create(NativeToolbar, { originalType, elementProps: translated, active })
         : create(originalType, translated);
       return create(ScopeContext.Provider, { value: scope }, element) as ReactNode;
@@ -638,7 +667,8 @@ export function installNative(): TranslationController {
           if (control && record(props.ref) && !anchors.has(props.ref)) {
             anchors.set(props.ref, scoped(control));
           }
-          if (groupKind(props) || control || isFoldedModelLabel(props) || isFactsLine(props)
+          if (groupKind(props) || control || isAgentHost(props)
+            || isFoldedModelLabel(props) || isFactsLine(props)
             || isBrainIconElement(props)
             || isToolBadge(props) || isToolGroupBadge(props)
             || isToolSheetHeader(props) || isToolGroupSheetHeader(props)
@@ -670,6 +700,7 @@ export function installNative(): TranslationController {
     if (disposed) return;
     enabled = false;
     disposed = true;
+    revision += 1;
     notify();
     listeners.clear();
     for (const [name, hook] of hooks) {
@@ -685,9 +716,14 @@ export function installNative(): TranslationController {
     setEnabled(value) {
       if (disposed || enabled === value) return;
       enabled = value;
+      revision += 1;
       notify();
     },
-    refresh: notify,
+    refresh() {
+      if (disposed) return;
+      revision += 1;
+      notify();
+    },
     dispose,
   };
 }

@@ -25,10 +25,11 @@ it.skipIf(!bundlePath).each([
   ["0.17", "ios"], ["0.17", "android"], ["0.18", "ios"], ["0.18", "android"],
   ["0.19", "ios"], ["0.19", "android"], ["0.20", "ios"], ["0.20", "android"],
   ["0.21", "ios"], ["0.21", "android"], ["0.22", "ios"], ["0.22", "android"],
-  ["0.23", "ios"], ["0.23", "android"],
+  ["0.23", "ios"], ["0.23", "android"], ["0.23", "macos"], ["0.23", "windows"], ["0.23", "linux"],
 ])(
   "executes the daemon-compiled bundle with Paseo %s's %s host boundary",
   async (version, platform) => {
+    const isDesktopGpui = platform === "macos" || platform === "windows" || platform === "linux";
     const usesItems = version !== "0.15";
     const usesModern = !["0.15", "0.16"].includes(version);
     const usesToolTimeline = !["0.15", "0.16", "0.17"].includes(version);
@@ -42,6 +43,15 @@ it.skipIf(!bundlePath).each([
     let app: ReactTestRenderer | undefined;
     let settings: ReactTestRenderer | undefined;
     let Settings: React.ComponentType<any> | undefined;
+    let agentHandlers: {
+      snapshot?: (payload: { entries: { agent: { id: string; provider: string } }[] }) => void;
+      update?: (message: {
+        type: string;
+        payload: { kind: "upsert"; agent: { id: string; provider: string } }
+          | { kind: "remove"; agentId: string };
+      }) => void;
+    } | undefined;
+    let subscriptionSignal: AbortSignal | undefined;
     const commands: unknown[] = [];
     const error = vi.spyOn(console, "error").mockImplementation((message, ...args) => {
       if (!String(message).includes("react-test-renderer is deprecated")) {
@@ -50,6 +60,8 @@ it.skipIf(!bundlePath).each([
     });
     Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
     try {
+      expect(typeof (globalThis as Record<string, unknown>).document).toBe("undefined");
+      expect(typeof (globalThis as Record<string, unknown>).localStorage).toBe("undefined");
       const factory = (0, eval)(readFileSync(bundlePath!, "utf8"));
       const exported = factory((name: string) => {
         if (name === "react") return hostNamespace(rawReact);
@@ -62,6 +74,22 @@ it.skipIf(!bundlePath).each([
         throw new Error(`Unexpected native runtime dependency: ${name}`);
       });
       release = exported.default({
+        ...(isDesktopGpui ? {
+          paseo: {
+            agents: {
+              list: async ({ signal }: { signal?: AbortSignal }) => {
+                subscriptionSignal = signal;
+                return {
+                  subscription: {
+                    subscribe: (callbacks: typeof agentHandlers) => {
+                      agentHandlers = callbacks;
+                    },
+                  },
+                };
+              },
+            },
+          },
+        } : {}),
         addSettingsScreen: ({ Component }: { Component: React.ComponentType }) => {
           Settings = Component;
           return () => {};
@@ -280,6 +308,42 @@ it.skipIf(!bundlePath).each([
           .toEqual(translated ? INFINITY_ICON_DATA : BRAIN_ICON);
         expect(home.findAllByType("NativeBundleBolt")).toHaveLength(translated ? 2 : 1);
       }
+      function GpuiProviderlessControls(props: Record<string, any>) {
+        return jsx.jsx("NativeGpuiControls", {
+          labels: props.thinkingItems[0].choices.map((choice: { label: string }) => choice.label),
+          tooltip: props.featureItems[0].tooltip,
+        });
+      }
+      function GpuiAgentPane({ serverId: _s, agentId: _a }: { serverId: string; agentId: string }) {
+        return jsx.jsxs("NativeView", {
+          children: [
+            jsx.jsx("NativeGpuiPaneSubtitle", {
+              testID: "agent-pane-subtitle",
+              children: "Custom Model · Low · Full access · 10k / 100k tokens (10%)",
+            }),
+            jsx.jsx(GpuiProviderlessControls, {
+              modelSelectorProviders: [],
+              thinkingItems: [{
+                id: "thinking", testID: "agent-thinking-selector", type: "select", title: "Thinking",
+                value: "max",
+                choices: [
+                  { value: "low", label: "Low" },
+                  { value: "max", label: "Max" },
+                  { value: "ultra", label: "Ultra code" },
+                ],
+              }],
+              featureItems: [{
+                id: "speed", testID: "agent-feature-service_tier", type: "select", title: "Speed",
+                tooltip: "Speed: Fast", value: "priority", choices: [{ value: "priority", label: "Fast" }],
+              }],
+              glyphs: { label: { size: 20 }, icon: { size: 20 } },
+              presentation: {
+                showThinkingLabel: true, showModeLabel: true, foldControls: false, aggregateFeatures: false,
+              },
+            }),
+          ],
+        });
+      }
       function QuestionCard() {
         const inputRef = useRef(null);
         return jsx.jsxs("NativeView", {
@@ -434,8 +498,56 @@ it.skipIf(!bundlePath).each([
             featureItems: [],
             glyphs: { label: { size: 20 }, icon: { size: 20 } },
           })
+          : null, isDesktopGpui
+          ? jsx.jsx(GpuiAgentPane, { serverId: "srv_gpui", agentId: "gpui-main" })
+          : null, isDesktopGpui
+          ? jsx.jsx("NativeGpuiSubagentFacts", {
+            testID: "subagents-track-row-facts-gpui-sub",
+            children: "Custom Subagent · Max · Accept edits · 5k / 100k tokens (5%)",
+          })
           : null] }));
       });
+      if (isDesktopGpui) {
+        await act(async () => { await Promise.resolve(); });
+        expect(agentHandlers).toBeDefined();
+        expect(subscriptionSignal?.aborted).toBe(false);
+        // Desktop GPUI toolbar (showThinkingLabel: true) must not add a third tablet probe.
+        expect(app!.root.findAllByProps({ testID: "agent-controls-zh-toolbar-measure" })).toHaveLength(2);
+        expect(app!.root.findByType("NativeGpuiPaneSubtitle").props.children)
+          .toBe("Custom Model · 轻度 · 完全访问 · 10k / 100k tokens (10%)");
+        expect(app!.root.findByType("NativeGpuiSubagentFacts").props.children)
+          .toBe("Custom Subagent · 最大 · 自动接受编辑 · 5k / 100k tokens (5%)");
+        expect(app!.root.findByType("NativeGpuiControls").props).toEqual({
+          labels: ["轻度", "最大", "极致"],
+          tooltip: "速度：快速",
+        });
+
+        await act(() => {
+          agentHandlers!.snapshot!({
+            entries: [
+              { agent: { id: "gpui-main", provider: "claude" } },
+              { agent: { id: "gpui-sub", provider: "claude" } },
+            ],
+          });
+        });
+        expect(app!.root.findByType("NativeGpuiPaneSubtitle").props.children)
+          .toBe("Custom Model · 低 · 完全访问 · 10k / 100k tokens (10%)");
+        expect(app!.root.findByType("NativeGpuiSubagentFacts").props.children)
+          .toBe("Custom Subagent · 最高 · 自动接受编辑 · 5k / 100k tokens (5%)");
+        expect(app!.root.findByType("NativeGpuiControls").props.labels).toEqual(["低", "最高", "Ultracode"]);
+
+        await act(() => {
+          agentHandlers!.update!({
+            type: "agent_update",
+            payload: { kind: "upsert", agent: { id: "gpui-main", provider: "codex" } },
+          });
+        });
+        expect(app!.root.findByType("NativeGpuiPaneSubtitle").props.children)
+          .toBe("Custom Model · 轻度 · 完全访问 · 10k / 100k tokens (10%)");
+        expect(app!.root.findByType("NativeGpuiControls").props.labels).toEqual(["轻度", "最大", "极致"]);
+        expect(app!.root.findByType("NativeGpuiSubagentFacts").props.children)
+          .toBe("Custom Subagent · 最高 · 自动接受编辑 · 5k / 100k tokens (5%)");
+      }
       if (usesAsyncLocale) {
         expect(app!.root.findByType("NativeSubagentPill").props.children).toBe("2 subagents");
         await act(async () => {
@@ -518,14 +630,36 @@ it.skipIf(!bundlePath).each([
       expect(nativeStyle()).toMatchObject({ flexShrink: 0, opacity: 0.8 });
       await act(() => {
         settings = create(React.createElement(Settings!, {
-          layout: { compact: true, platform },
+          layout: { compact: !isDesktopGpui, platform: isDesktopGpui ? "web" : platform },
           theme: { colors: {
             surface0: "#fff", foreground: "#111", foregroundMuted: "#555", border: "#ddd",
           } },
         }));
       });
+      const settingsCopy = settings!.root
+        .findAllByType("NativeText")
+        .map((node) => Array.isArray(node.props.children) ? node.props.children.join("") : String(node.props.children ?? ""))
+        .join("\n");
+      expect(settingsCopy).toContain("原生端开关在当前运行期间有效，重新启动后默认开启。");
+      expect(settingsCopy).not.toContain("开关保存在当前客户端。");
+      if (isDesktopGpui) {
+        expect(settingsCopy).toContain("切换会话或重新进入当前会话");
+        expect(settingsCopy).not.toContain("平板工具栏");
+      } else {
+        expect(settingsCopy).toContain("平板工具栏");
+      }
       expect(settings!.root.findByType("NativePressable").props.disabled).toBe(false);
       await act(() => settings!.root.findByType("NativePressable").props.onPress());
+      if (isDesktopGpui) {
+        expect(app!.root.findByType("NativeGpuiPaneSubtitle").props.children)
+          .toBe("Custom Model · Low · Full access · 10k / 100k tokens (10%)");
+        expect(app!.root.findByType("NativeGpuiSubagentFacts").props.children)
+          .toBe("Custom Subagent · Max · Accept edits · 5k / 100k tokens (5%)");
+        expect(app!.root.findByType("NativeGpuiControls").props).toEqual({
+          labels: ["Low", "Max", "Ultra code"],
+          tooltip: "Speed: Fast",
+        });
+      }
       if (usesItems) {
         expect(app!.root.findByType("WordBoundaryLabel").props.text).toBe("GPT-6.1 Sol · routing group");
       }
@@ -572,6 +706,13 @@ it.skipIf(!bundlePath).each([
         expect(control.props.style({ pressed: false })).toEqual([{ flexShrink: 1 }, false]);
       }
       await act(() => settings!.root.findByType("NativePressable").props.onPress());
+      if (isDesktopGpui) {
+        expect(app!.root.findByType("NativeGpuiPaneSubtitle").props.children)
+          .toBe("Custom Model · 轻度 · 完全访问 · 10k / 100k tokens (10%)");
+        expect(app!.root.findByType("NativeGpuiSubagentFacts").props.children)
+          .toBe("Custom Subagent · 最高 · 自动接受编辑 · 5k / 100k tokens (5%)");
+        expect(app!.root.findByType("NativeGpuiControls").props.labels).toEqual(["轻度", "最大", "极致"]);
+      }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultracode", "极致"]);
       expectSettingsDrawer(true);
@@ -606,6 +747,14 @@ it.skipIf(!bundlePath).each([
         expect(app!.root.findByType("NativeQuestionOption").props.children).toBe("（推荐）#1 Dark theme");
       }
       await act(() => release!());
+      if (isDesktopGpui) {
+        expect(subscriptionSignal?.aborted).toBe(true);
+        expect(app!.root.findByType("NativeGpuiPaneSubtitle").props.children)
+          .toBe("Custom Model · Low · Full access · 10k / 100k tokens (10%)");
+        expect(app!.root.findByType("NativeGpuiSubagentFacts").props.children)
+          .toBe("Custom Subagent · Max · Accept edits · 5k / 100k tokens (5%)");
+        expect(app!.root.findByType("NativeGpuiControls").props.labels).toEqual(["Low", "Max", "Ultra code"]);
+      }
       expect(app!.root.findAllByType("NativeControl").map((node) => node.props.value))
         .toEqual(["Ultra code", "Ultra code"]);
       expectSettingsDrawer(false);
@@ -641,6 +790,114 @@ it.skipIf(!bundlePath).each([
         expect(app!.root.findByType("NativeQuestionInput").props.placeholder)
           .toBe("Optional free-form answer to: Choose a theme");
       }
+    } finally {
+      if (app) await act(() => app!.unmount());
+      if (settings) await act(() => settings!.unmount());
+      release?.();
+      error.mockRestore();
+    }
+    expect(jsx.jsx).toBe(originalJsx);
+    expect(rawReact.createElement).toBe(originalCreate);
+    expect(rawReact.useContext).toBe(originalUseContext);
+  },
+);
+
+it.skipIf(!bundlePath)(
+  "takes the native + i18n path in the compiled bundle when Platform.OS is web without document or localStorage",
+  async () => {
+    const originalJsx = jsx.jsx;
+    const originalCreate = rawReact.createElement;
+    const originalUseContext = rawReact.useContext;
+    let release: (() => void) | undefined;
+    let app: ReactTestRenderer | undefined;
+    let settings: ReactTestRenderer | undefined;
+    let Settings: React.ComponentType<any> | undefined;
+    let agentHandlers: {
+      snapshot?: (payload: { entries: { agent: { id: string; provider: string } }[] }) => void;
+    } | undefined;
+    const error = vi.spyOn(console, "error").mockImplementation((message, ...args) => {
+      if (!String(message).includes("react-test-renderer is deprecated")) {
+        throw new Error([message, ...args].join(" "));
+      }
+    });
+    Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+    try {
+      expect(typeof (globalThis as Record<string, unknown>).document).toBe("undefined");
+      expect(typeof (globalThis as Record<string, unknown>).localStorage).toBe("undefined");
+      const factory = (0, eval)(readFileSync(bundlePath!, "utf8"));
+      const exported = factory((name: string) => {
+        if (name === "react") return hostNamespace(rawReact);
+        if (name === "react/jsx-runtime") return hostNamespace(jsx);
+        if (name === "react-native") return {
+          Platform: { OS: "web" }, Pressable: "NativePressable",
+          ScrollView: "NativeScrollView", Text: "NativeText", View: "NativeView",
+          useWindowDimensions: () => ({ fontScale: 1 }),
+        };
+        throw new Error(`Unexpected native runtime dependency: ${name}`);
+      });
+      release = exported.default({
+        paseo: {
+          agents: {
+            list: async () => ({
+              subscription: {
+                subscribe: (callbacks: typeof agentHandlers) => {
+                  agentHandlers = callbacks;
+                },
+              },
+            }),
+          },
+        },
+        addSettingsScreen: ({ Component }: { Component: React.ComponentType }) => {
+          Settings = Component;
+          return () => {};
+        },
+        addCommandCenterItem: () => () => {},
+      });
+      expect(jsx.jsx).not.toBe(originalJsx);
+      expect(rawReact.useContext).not.toBe(originalUseContext);
+      await act(async () => { await Promise.resolve(); });
+      expect(agentHandlers).toBeDefined();
+
+      function PaneHost({ serverId: _s, agentId: _a }: { serverId: string; agentId: string }) {
+        return jsx.jsx("NativeWeblessSubtitle", {
+          testID: "agent-pane-subtitle",
+          children: "Custom Model · Low · Full access",
+        });
+      }
+      await act(() => {
+        app = create(jsx.jsx(PaneHost, { serverId: "srv_1", agentId: "ag_web_gpui" }));
+      });
+      expect(app!.root.findByType("NativeWeblessSubtitle").props.children)
+        .toBe("Custom Model · 轻度 · 完全访问");
+
+      await act(() => {
+        agentHandlers!.snapshot!({
+          entries: [{ agent: { id: "ag_web_gpui", provider: "claude" } }],
+        });
+      });
+      expect(app!.root.findByType("NativeWeblessSubtitle").props.children)
+        .toBe("Custom Model · 低 · 完全访问");
+
+      await act(() => {
+        settings = create(React.createElement(Settings!, {
+          layout: { compact: false, platform: "web" },
+          theme: { colors: {
+            surface0: "#fff", foreground: "#111", foregroundMuted: "#555", border: "#ddd",
+          } },
+        }));
+      });
+      const copy = settings!.root
+        .findAllByType("NativeText")
+        .map((node) => Array.isArray(node.props.children) ? node.props.children.join("") : String(node.props.children ?? ""))
+        .join("\n");
+      expect(copy).toContain("原生端开关在当前运行期间有效，重新启动后默认开启。");
+      expect(copy).not.toContain("开关保存在当前客户端。");
+      expect(copy).toContain("切换会话或重新进入当前会话");
+      expect(copy).not.toContain("平板工具栏");
+
+      await act(() => release!());
+      expect(app!.root.findByType("NativeWeblessSubtitle").props.children)
+        .toBe("Custom Model · Low · Full access");
     } finally {
       if (app) await act(() => app!.unmount());
       if (settings) await act(() => settings!.unmount());

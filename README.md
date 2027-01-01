@@ -22,12 +22,16 @@ Claude Code's effort names follow the effort-menu mappings in [javaht/claude-des
 Supports Paseo 0.15.4 through 0.23.x on desktop, browser, native iOS and native Android clients. On 0.17.x through 0.23.x, the plugin fills gaps in the built-in `zh-CN` resources. It keeps existing Chinese text and applies a translation only when its placeholders match the host string. Composer control translation also works on the supported 0.15 and 0.16 versions.
 
 ```sh
-paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.12
+paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.13
 ```
 
 Translation is enabled on installation. Choose Simplified Chinese in Paseo to see the interface translations. Open the Command Center and search for **Paseo 整体汉化：翻译设置**, or open this plugin's settings. The browser saves the switch locally. On native clients the switch lasts for the current app run and starts enabled after relaunch. Turning off translation or unloading the plugin restores the original interface and composer labels.
 
 Menus and tooltips retain Chinese through their exit animations. Original option IDs, event handlers and permission behavior stay intact.
+
+## Native GPUI desktop app
+
+Version 0.3.13 adds support for Paseo's native GPUI desktop client on macOS, Windows and Linux. It translates toolbar controls, menus, tooltips and the effort and permission labels in agent and subagent subtitles. After updating, switch conversations or reopen the current one to refresh existing controls.
 
 ## Native phone and tablet apps
 
@@ -45,7 +49,7 @@ Codex speed choices include Normal, Fast and Ultrafast. Their translated labels 
 
 ## Data and compatibility
 
-This is a client-only plugin. The browser adapter observes agent IDs and provider metadata through the existing Paseo connection to select a dictionary for each composer. Browser drafts without agent metadata recognize Claude by the displayed model family. The native adapter uses the provider already passed to the host control components. Existing agents prefer their actual provider, so a Codex agent routing to another model still uses Codex labels.
+This client-only plugin subscribes to agent updates over the existing Paseo connection. Browser and native clients keep an in-memory map of agent IDs to providers. Native controls use the provider supplied by Paseo when available. When a control omits it, the plugin looks up the agent's provider and refreshes the labels as updates arrive. A Claude Code subagent can therefore show Max as 最高 while its Codex parent shows 最大. Browser drafts without agent metadata recognize Claude by the displayed model family.
 
 Translation uses a local dictionary for known interface strings and composer labels. Chat messages, input drafts, code diffs, terminal output and model names render from their original data. The browser adapter depends on host page structure. The native adapter wraps recognized controls and menus through Paseo's shared React element factories. It handles 0.15 controls and the precomputed control items and provider options in 0.16 through 0.23.
 
@@ -72,7 +76,7 @@ Paseo compiles the TypeScript source. There is no preparation step, backend entr
 
 To regenerate the sample interface image, run `npm run preview:render` with a local Chrome/Chromium installation. Set `CHROME_BIN` when Chrome is outside the usual installation paths. The renderer uses an isolated temporary profile.
 
-Native verification includes real React rendering, Yoga layout regressions, and an opt-in test of the daemon-compiled client bundle using Paseo's Metro host namespace shape for both iOS and Android. Yoga uses fixed text measurements to check width allocation; it does not test device font measurement. Set `PASEO_TEST_BUNDLE` to that bundle file and run `npm test -- tests/native-bundle.test.tsx`. These checks do not substitute for physical phone or tablet validation.
+Native verification includes React rendering, Yoga layout regressions and tests of the daemon-compiled client bundle. Set `PASEO_TEST_BUNDLE` to that bundle file and run `npm test -- tests/native-bundle.test.tsx`. The tests simulate iOS, Android, macOS, Windows, Linux and a host reporting web without a DOM. Yoga uses fixed text measurements to check width allocation. Verify font metrics and rendering on the target device.
 
 ## License
 

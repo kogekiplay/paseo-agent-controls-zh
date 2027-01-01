@@ -20,12 +20,16 @@ Claude Code 的译名参考 [javaht/claude-desktop-zh-cn](https://github.com/jav
 适配 Paseo 0.15.4 至 0.23.x 的桌面版、网页版、原生 iOS 和 Android 客户端。0.17.x 至 0.23.x 通过内置 `zh-CN` 词表补译仍含英文的界面文案。插件保留宿主已有的纯中文文案，只有译文与原文的占位符一致时才会补译。受支持的 0.15 和 0.16 版本也可使用智能体控件汉化。
 
 ```sh
-paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.12
+paseo plugin add git:kogekiplay/paseo-agent-controls-zh --ref v0.3.13
 ```
 
 安装后默认开启。将 Paseo 的界面语言设为简体中文，即可看到补译的文案。通过命令中心搜索「Paseo 整体汉化：翻译设置」，或在插件设置中调整翻译开关。网页端开关保存在当前浏览器。原生端开关在本次运行期间有效，重新打开应用后默认开启。关闭翻译、停用或卸载插件可恢复宿主文案。
 
 菜单和提示在退出动画结束前保持中文，避免关闭时短暂闪回英文。实际选项值、事件和权限行为保持不变。
+
+## GPUI 原生桌面客户端
+
+0.3.13 新增对 macOS、Windows 和 Linux 上 Paseo GPUI 原生桌面客户端的适配。插件汉化工具栏控件、菜单、悬停提示，以及智能体和子智能体副标题中的思考强度与权限模式。更新后请切换会话或重新进入当前会话，让已渲染的控件刷新。
 
 ## 原生手机和平板 App
 
@@ -43,7 +47,7 @@ Codex 速度选项包括 Normal、Fast 和 Ultrafast，对应翻译为「普通�
 
 ## 数据与适配边界
 
-插件仅在客户端运行。网页适配器通过现有 Paseo 连接读取智能体标识和提供方元数据。尚无智能体快照时，根据界面显示的模型系列识别 Claude。原生适配器读取宿主控件已携带的提供方。已有智能体优先使用真实提供方，因此 Codex 路由到其他模型时仍使用 Codex 译名。
+插件仅在客户端运行。网页和原生客户端通过现有 Paseo 连接订阅智能体更新，在内存中记录智能体 ID 和提供方（Provider）的对应关系。原生控件优先使用宿主传入的提供方。控件缺少该信息时，插件按智能体 ID 查询，并在订阅数据到达后刷新译名。例如，Codex 主智能体的 Max 显示为「最大」，其 Claude Code 子智能体的 Max 显示为「最高」。网页端草稿尚无智能体快照时，根据界面显示的模型系列识别 Claude。
 
 翻译仅使用本地词典处理已识别的界面文案和控件标签。聊天正文、输入草稿、代码差异、终端输出和模型名称均按宿主原始数据呈现。网页端依赖宿主页面结构。原生端通过 Paseo 的共享 React 元素创建函数处理已识别的控件和菜单，适配 0.15 控件以及 0.16 至 0.23 预先生成的控件项目和提供方选项。
 
@@ -59,6 +63,6 @@ paseo plugin reload paseo-agent-controls-zh
 
 `shared/paseo-i18n-zh.ts` 保存 Paseo 的 `zh-CN` 界面补译，`shared/i18n-guard.ts` 检查待译英文和占位符，`client/i18n.ts` 负责应用和恢复这些文案。`shared/translations.ts` 保存控件词典，`client/web.ts` 和 `client/native.tsx` 分别适配网页和原生控件。Paseo 直接编译插件源码。
 
-原生验证包括真实 React 渲染、Yoga 布局回归，以及通过 Paseo 的 Metro 模块边界加载 daemon 实际编译包的 iOS / Android 分支测试。Yoga 用固定的文本测量值检查宽度分配，不等同于设备上的字体测量或物理手机、平板验收。可设置 `PASEO_TEST_BUNDLE` 指向已编译的客户端包，再运行 `npm test -- tests/native-bundle.test.tsx`。
+原生验证包括 React 渲染、Yoga 布局回归和 daemon 实编客户端包测试。设置 `PASEO_TEST_BUNDLE` 指向已编译的客户端包，再运行 `npm test -- tests/native-bundle.test.tsx`。测试模拟 iOS、Android、macOS、Windows、Linux，以及报告为 web 但缺少 DOM 的宿主环境。Yoga 使用固定的文本测量值检查宽度分配，字体测量和渲染效果需在目标设备上确认。
 
 MIT 许可证。
